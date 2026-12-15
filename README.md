@@ -13,7 +13,7 @@ Run **Claude Code, Codex, OpenCode, Goose, Pi, and Qwen Code** on uncensored **1
 # 1. Run Claude Code on bf16.ai (auto-authenticates in your browser on first run)
 npx bf16ai claude
 
-# Or use the ultra-fast Flash tier (1M context + vision, $0.26 / 1M input)
+# Or use the ultra-fast DeepSeek V4.1 Flash 1214 tier (1M context + vision, $0.24 / 1M input)
 npx bf16ai claude --fast
 
 # Pass arguments directly to Claude Code
@@ -40,7 +40,7 @@ bf16 claude
 | `npx bf16ai pi` | Anthropic `/v1/messages` | Registers `bf16` provider and launches `pi --provider bf16`. |
 | `npx bf16ai qwen` | OpenAI `/v1/chat/completions` | Injects `OPENAI_BASE_URL=https://api.bf16.ai/v1` and launches `qwen`. |
 
-Model shorthand flags supported on every launcher: `--fast` (`deepseek-v4.1-flash-uncensored`), `--turbo` (`deepseek-v4.1-flash-uncensored-fast`), `--flash` (`glm-5.3-flash-uncensored`), `--pro` (`kimi-k3.1-pro-uncensored`), or `--model <id>`.
+Model shorthand flags supported on every launcher: `--fast` (`deepseek-v4.1-flash-uncensored`, 1214), `--turbo` (`deepseek-v4.1-flash-uncensored-fast`), `--flash` (`glm-5.3-flash-uncensored`), `--pro` (`kimi-k3.1-pro-uncensored`), or `--model <id>` (including aliases `qwen` / `qwen4`, `1214`, `1017`, `exl3`).
 
 ### Auto-Setup, Rollback, Statusline & Sidecar Skill
 
@@ -95,7 +95,7 @@ npm create bf16 my-app
 ## Related Packages & Links
 
 - Website & Console: [https://bf16.ai](https://bf16.ai)
-- Illustrated Setup Guides (34 clients): [https://bf16.ai/docs/clients](https://bf16.ai/docs/clients)
+- Illustrated Setup Guides (48 clients, incl. WorkBuddy): [https://bf16.ai/docs/clients](https://bf16.ai/docs/clients)
 - Vercel AI SDK Provider: [`bf16-ai-sdk-provider`](https://www.npmjs.com/package/bf16-ai-sdk-provider)
 - Official MCP Server: [`bf16-mcp-server`](https://www.npmjs.com/package/bf16-mcp-server)
 - GitHub: [https://github.com/BF16-AI/bf16](https://github.com/BF16-AI/bf16)

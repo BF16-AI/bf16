@@ -4,6 +4,7 @@ import path from 'node:path';
 import {
   DEFAULT_FAST_MODEL,
   DEFAULT_MAIN_MODEL,
+  DEFAULT_QWEN_MODEL,
   OPENAI_BASE_URL,
 } from './constants.mjs';
 import {
@@ -27,11 +28,12 @@ Use this skill when the user asks to:
 
 ## Preferred Tools
 
-- If the \`bf16-mcp-server\` MCP server is available, call \`bf16_chat\` or \`bf16_models\`.
+- If the \`bf16-mcp-server\` MCP server is available, call \`bf16_complete\`, \`bf16_list_models\`, or \`bf16_estimate_cost\`.
 - Otherwise, call the OpenAI-compatible API directly using \`$BF16_API_KEY\`:
   - Base URL: \`${OPENAI_BASE_URL}\`
-  - Flagship 1M model: \`${DEFAULT_MAIN_MODEL}\`
-  - Fast 1M + Vision model: \`${DEFAULT_FAST_MODEL}\`
+  - Flagship 1M model (DeepSeek V4.1 Flash 1214, $0.24/$0.90): \`${DEFAULT_FAST_MODEL}\`
+  - Deep coding flagship 1M model (GLM-5.3): \`${DEFAULT_MAIN_MODEL}\`
+  - Budget 1M + Vision subagent model (Qwen4 35B-A3B, $0.058/$0.34): \`${DEFAULT_QWEN_MODEL}\`
   - Account balance check: \`GET ${OPENAI_BASE_URL}/me\`
 
 ## Quick CLI Commands
@@ -51,7 +53,7 @@ alwaysApply: false
 
 When the user explicitly asks to use **bf16.ai** (or needs uncensored / ZDR / 1M-context inference):
 - Endpoint: \`${OPENAI_BASE_URL}\` (or Anthropic Messages at \`https://api.bf16.ai\`)
-- Models: \`${DEFAULT_MAIN_MODEL}\` (flagship 1M), \`${DEFAULT_FAST_MODEL}\` (fast 1M + vision)
+- Models: \`${DEFAULT_FAST_MODEL}\` (DeepSeek V4.1 Flash 1214, 1M + vision), \`${DEFAULT_MAIN_MODEL}\` (GLM-5.3 flagship 1M), \`${DEFAULT_QWEN_MODEL}\` (budget 1M + vision)
 - MCP server: \`npx -y bf16-mcp-server\` (env \`BF16_API_KEY\`)
 `;
 

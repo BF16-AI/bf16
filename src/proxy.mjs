@@ -3,7 +3,7 @@ import {
   API_ORIGIN,
   CLI_VERSION,
   CREDITS_URL,
-  DEFAULT_FAST_TURBO_MODEL,
+  DEFAULT_FAST_MODEL,
   DEFAULT_MAIN_MODEL,
   resolveModelId,
 } from './constants.mjs';
@@ -37,7 +37,7 @@ export function selectSmartModel(body, { fastModel, proModel }) {
 
 export function createLocalProxyServer({
   apiKey,
-  fastModel = DEFAULT_FAST_TURBO_MODEL,
+  fastModel = DEFAULT_FAST_MODEL,
   proModel = DEFAULT_MAIN_MODEL,
   onLog = () => {},
 }) {
@@ -165,7 +165,7 @@ export async function runProxy({
   ref = null,
   port = 4160,
   host = '127.0.0.1',
-  fastModel = DEFAULT_FAST_TURBO_MODEL,
+  fastModel = DEFAULT_FAST_MODEL,
   proModel = DEFAULT_MAIN_MODEL,
 } = {}) {
   const apiKey = await ensureApiKey({ flagKey, ref });

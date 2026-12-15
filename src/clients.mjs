@@ -107,9 +107,12 @@ export function buildPiModelsConfig(models = FALLBACK_MODELS) {
 }
 
 export function buildZedProviderSnippet(models = FALLBACK_MODELS) {
+  const concrete = models.filter((m) => !String(m.id).startsWith('bf16/auto'));
+  const routers = models.filter((m) => String(m.id).startsWith('bf16/auto'));
+  const ordered = [...concrete, ...routers];
   return {
     api_url: OPENAI_BASE_URL,
-    available_models: models.slice(0, 6).map((m) => ({
+    available_models: ordered.map((m) => ({
       name: m.id,
       display_name: m.name || m.id,
       max_tokens: m.contextWindow || 1048576,
@@ -547,7 +550,7 @@ export function applySetupForClient({
     clientId: id,
     file: null,
     skipped: true,
-    reason: `See full illustrated guide for 34 clients at ${DOCS_CLIENTS_URL}`,
+    reason: `See full illustrated guide for 48 clients at ${DOCS_CLIENTS_URL}`,
   };
 }
 

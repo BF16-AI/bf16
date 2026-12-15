@@ -6,9 +6,12 @@ import test from 'node:test';
 
 import { parseArgs } from '../bin/bf16.mjs';
 import {
+  DEFAULT_EXL3_MODEL,
   DEFAULT_FAST_MODEL,
   DEFAULT_MAIN_MODEL,
   DEFAULT_PRO_MODEL,
+  DEFAULT_QWEN_MODEL,
+  FALLBACK_MODELS,
   resolveModelId,
 } from '../src/constants.mjs';
 import {
@@ -29,6 +32,7 @@ import {
   buildClaudeLaunchSpec,
   buildCodexProfileToml,
   buildOpenCodeConfig,
+  buildZedProviderSnippet,
 } from '../src/clients.mjs';
 import { diagnoseEnvIssues } from '../src/doctor.mjs';
 import { calculateCost } from '../src/models.mjs';
@@ -66,8 +70,46 @@ test('parseArgs parses commands, flags, and passthrough args after --', () => {
 test('resolveModelId expands aliases cleanly', () => {
   assert.equal(resolveModelId('main'), DEFAULT_MAIN_MODEL);
   assert.equal(resolveModelId('fast'), DEFAULT_FAST_MODEL);
+  assert.equal(resolveModelId('1214'), DEFAULT_FAST_MODEL);
+  assert.equal(resolveModelId('1017'), DEFAULT_EXL3_MODEL);
+  assert.equal(resolveModelId('qwen'), DEFAULT_QWEN_MODEL);
+  assert.equal(resolveModelId('qwen4'), DEFAULT_QWEN_MODEL);
   assert.equal(resolveModelId('pro'), DEFAULT_PRO_MODEL);
   assert.equal(resolveModelId('custom/model'), 'custom/model');
+});
+
+test('FALLBACK_MODELS matches current 1214, 1017 EXL3, and Qwen4 specs', () => {
+  const byId = new Map(FALLBACK_MODELS.map((m) => [m.id, m]));
+  const ds1214 = byId.get(DEFAULT_FAST_MODEL);
+  assert.equal(ds1214.inputPerMillion, 0.24);
+  assert.equal(ds1214.outputPerMillion, 0.9);
+  assert.equal(ds1214.maxOutputTokens, 131072);
+
+  const exl3 = byId.get(DEFAULT_EXL3_MODEL);
+  assert.equal(exl3.contextWindow, 1048576);
+  assert.equal(exl3.maxOutputTokens, 65536);
+
+  const qwen = byId.get(DEFAULT_QWEN_MODEL);
+  assert.equal(qwen.inputPerMillion, 0.058);
+  assert.equal(qwen.outputPerMillion, 0.34);
+  assert.equal(qwen.maxOutputTokens, 131072);
+});
+
+test('buildZedProviderSnippet keeps all concrete models even when routers appear first', () => {
+  const routerPrefixed = [
+    { id: 'bf16/auto', name: 'Router' },
+    { id: 'bf16/auto:fast', name: 'Router Fast' },
+    { id: 'bf16/auto:coding', name: 'Router Coding' },
+    { id: 'bf16/auto:reasoning', name: 'Router Reasoning' },
+    ...FALLBACK_MODELS,
+  ];
+  const zed = buildZedProviderSnippet(routerPrefixed);
+  const ids = zed.available_models.map((m) => m.name);
+  assert.equal(ids.length, routerPrefixed.length);
+  assert.ok(ids.includes(DEFAULT_QWEN_MODEL));
+  assert.ok(ids.includes(DEFAULT_MAIN_MODEL));
+  assert.ok(ids.includes(DEFAULT_PRO_MODEL));
+  assert.ok(ids.includes(DEFAULT_EXL3_MODEL));
 });
 
 test('credentials save/load/resolve/clear respects precedence and 0600 permissions', () => {
@@ -300,6 +342,13 @@ test('installSidecarSkill installs Claude + Codex skills and MCP config with rol
       fs.existsSync(path.join(home, '.claude', 'skills', 'bf16', 'SKILL.md')),
       true
     );
+    const skillMd = fs.readFileSync(
+      path.join(home, '.claude', 'skills', 'bf16', 'SKILL.md'),
+      'utf8'
+    );
+    assert.match(skillMd, /bf16_complete/);
+    assert.match(skillMd, /bf16_list_models/);
+    assert.doesNotMatch(skillMd, /bf16_chat|bf16_models/);
     assert.equal(
       fs.existsSync(path.join(home, '.codex', 'skills', 'bf16', 'SKILL.md')),
       true
