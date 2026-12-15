@@ -1,9 +1,12 @@
 import {
   FALLBACK_MODELS,
   REFERENCE_PRICING,
+  getManifestDefaults,
+  mergeModelAliases,
+  normalizeManifestModels,
   resolveModelId,
 } from './constants.mjs';
-import { fetchModels } from './api.mjs';
+import { fetchCliManifest, fetchModels } from './api.mjs';
 import { resolveApiKey } from './credentials.mjs';
 import {
   c,
@@ -106,12 +109,21 @@ export async function runCost({
   cacheRatio = 0.8,
   json = false,
 } = {}) {
-  const res = await fetchModels(null, { timeoutMs: 4000 });
+  const manifestRes = await fetchCliManifest({ timeoutMs: 3000 });
+  const manifest = manifestRes.manifest;
+  const aliases = mergeModelAliases(manifest);
+  const defaults = getManifestDefaults(manifest);
+  const manifestModels = normalizeManifestModels(manifest);
+  const res =
+    manifestModels.length > 0
+      ? { models: manifestModels }
+      : await fetchModels(null, { timeoutMs: 4000 });
   const models = res.models.length > 0 ? res.models : FALLBACK_MODELS;
-  const resolvedId = resolveModelId(modelArg || 'main');
+  const resolvedId = resolveModelId(modelArg || 'main', aliases, defaults.coding);
   const selected =
     models.find((m) => m.id === resolvedId) ||
     FALLBACK_MODELS.find((m) => m.id === resolvedId) ||
+    models[0] ||
     FALLBACK_MODELS[0];
 
   const bf16Cost = calculateCost({

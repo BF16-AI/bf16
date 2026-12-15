@@ -12,8 +12,16 @@ import {
   DEFAULT_PRO_MODEL,
   DEFAULT_QWEN_MODEL,
   FALLBACK_MODELS,
+  getManifestDefaults,
+  mergeModelAliases,
+  normalizeManifestModels,
   resolveModelId,
 } from '../src/constants.mjs';
+import {
+  clearCliManifestCache,
+  fetchCliManifest,
+  fetchModels,
+} from '../src/api.mjs';
 import {
   clearCredentials,
   loadCredentials,
@@ -30,6 +38,7 @@ import {
 import {
   applySetupForClient,
   buildClaudeLaunchSpec,
+  buildClientSetupPreview,
   buildCodexProfileToml,
   buildOpenCodeConfig,
   buildZedProviderSnippet,
@@ -389,4 +398,179 @@ test('selectSmartModel routes simple vs heavy prompts appropriately', () => {
     ),
     'pro-m'
   );
+});
+
+test('thin-client manifest resolves synthetic future model, alias, pricing, and future client slug with zero code changes', async () => {
+  clearCliManifestCache();
+  const futureManifest = {
+    schema_version: 1,
+    generated_at: '2027-01-01T00:00:00Z',
+    endpoints: {
+      openai_base_url: 'https://api.bf16.ai/v1',
+      anthropic_base_url: 'https://api.bf16.ai',
+      mcp_url: 'https://api.bf16.ai/mcp',
+      models_url: 'https://api.bf16.ai/v1/models',
+      docs_clients_url: 'https://bf16.ai/docs/clients',
+    },
+    defaults: {
+      flagship: 'acme/future-v9-uncensored',
+      fast: 'acme/future-v9-uncensored',
+      coding: 'acme/future-v9-uncensored',
+      reasoning: 'acme/future-v9-uncensored',
+      budget: 'acme/future-v9-uncensored',
+      router: 'bf16/auto',
+    },
+    aliases: {
+      future9: 'acme/future-v9-uncensored',
+      auto: 'bf16/auto',
+    },
+    families: ['acme', 'bf16'],
+    models: [
+      {
+        id: 'acme/future-v9-uncensored',
+        name: 'Acme Future V9 (Uncensored)',
+        family: 'acme',
+        is_router: false,
+        sort_order: 1,
+        context_window: 2097152,
+        max_output_tokens: 262144,
+        pricing_per_million: { input: 0.11, cached_input: 0.02, output: 0.44 },
+        capabilities: {
+          vision: true,
+          tool_calling: true,
+          reasoning: true,
+          structured_outputs: true,
+          reasoning_efforts: ['minimal', 'low', 'medium', 'high', 'xhigh', 'max'],
+        },
+        aliases: ['acme/future-v9-preview'],
+      },
+    ],
+    clients: {
+      total_count: 55,
+      slugs: ['claude-code', 'workbuddy', 'future-ide'],
+      snippets: {
+        workbuddy: {
+          protocol: 'openai-completions',
+          base_url: 'https://api.bf16.ai/v1',
+          config_path_macos: '~/.workbuddy/models.json',
+          use_custom_protocol: false,
+          default_model: 'acme/future-v9-uncensored',
+          models_json: [
+            {
+              id: 'acme/future-v9-uncensored',
+              name: 'Acme Future V9 (Uncensored)',
+              vendor: 'Custom',
+              url: 'https://api.bf16.ai/v1',
+              apiKey: '$BF16_API_KEY',
+              maxInputTokens: 262144,
+              maxOutputTokens: 8192,
+              supportsToolCall: true,
+              supportsImages: false,
+              supportsReasoning: true,
+              useCustomProtocol: false,
+            },
+          ],
+        },
+        'future-ide': {
+          protocol: 'openai-completions',
+          base_url: 'https://api.bf16.ai/v1',
+          default_model: 'acme/future-v9-uncensored',
+          command: 'future-ide --provider bf16 --model acme/future-v9-uncensored',
+        },
+      },
+    },
+  };
+
+  let fetchCalls = 0;
+  const mockFetch = async () => {
+    fetchCalls += 1;
+    return {
+      ok: true,
+      status: 200,
+      json: async () => futureManifest,
+    };
+  };
+
+  const m1 = await fetchCliManifest({ fetchImpl: mockFetch });
+  const m2 = await fetchCliManifest({ fetchImpl: mockFetch });
+  assert.equal(m1.ok, true);
+  assert.equal(m2.fromCache, true);
+  assert.equal(fetchCalls, 1);
+
+  const aliases = mergeModelAliases(m1.manifest);
+  assert.equal(resolveModelId('future9', aliases), 'acme/future-v9-uncensored');
+  assert.equal(getManifestDefaults(m1.manifest).flagship, 'acme/future-v9-uncensored');
+
+  const modelsRes = await fetchModels(null, { fetchImpl: mockFetch });
+  assert.equal(modelsRes.fromFallback, false);
+  const futureModel = modelsRes.models.find((m) => m.id === 'acme/future-v9-uncensored');
+  assert.ok(futureModel);
+  assert.equal(futureModel.inputPerMillion, 0.11);
+  assert.equal(futureModel.cachedInputPerMillion, 0.02);
+  assert.equal(futureModel.outputPerMillion, 0.44);
+  assert.equal(futureModel.maxOutputTokens, 262144);
+
+  const futureClientPreview = buildClientSetupPreview('future-ide', {
+    manifest: m1.manifest,
+    models: normalizeManifestModels(m1.manifest),
+  });
+  assert.equal(futureClientPreview.supported, true);
+  assert.equal(futureClientPreview.defaultModel, 'acme/future-v9-uncensored');
+  assert.equal(
+    futureClientPreview.snippet.command,
+    'future-ide --provider bf16 --model acme/future-v9-uncensored'
+  );
+
+  const home = makeTmpHome();
+  try {
+    const session = createBackupSession('setup', home);
+    const futureRes = applySetupForClient({
+      clientId: 'future-ide',
+      session,
+      models: modelsRes.models,
+      manifest: m1.manifest,
+      homeDir: home,
+    });
+    assert.equal(futureRes.skipped, undefined);
+    assert.match(futureRes.runHint, /future-ide --provider bf16/);
+
+    const wbRes = applySetupForClient({
+      clientId: 'workbuddy',
+      session,
+      models: modelsRes.models,
+      manifest: m1.manifest,
+      homeDir: home,
+    });
+    assert.ok(wbRes.file);
+    const writtenWb = JSON.parse(fs.readFileSync(wbRes.file, 'utf8'));
+    assert.equal(writtenWb[0].id, 'acme/future-v9-uncensored');
+    assert.equal(writtenWb[0].useCustomProtocol, false);
+    finalizeBackupSession(session);
+    assert.equal(restoreBackupSession(null, home).ok, true);
+    assert.equal(fs.existsSync(wbRes.file), false);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+    clearCliManifestCache();
+  }
+});
+
+test('fetchCliManifest falls back silently and gracefully when offline or server errors', async () => {
+  clearCliManifestCache();
+  const offlineRes = await fetchCliManifest({
+    fetchImpl: async () => {
+      throw new Error('ENOTFOUND api.bf16.ai');
+    },
+  });
+  assert.equal(offlineRes.ok, false);
+  assert.equal(offlineRes.manifest, null);
+  assert.equal(offlineRes.fromFallback, true);
+
+  const modelsRes = await fetchModels(null, {
+    fetchImpl: async () => {
+      throw new Error('offline');
+    },
+  });
+  assert.equal(modelsRes.fromFallback, true);
+  assert.equal(modelsRes.models.length, FALLBACK_MODELS.length);
+  clearCliManifestCache();
 });

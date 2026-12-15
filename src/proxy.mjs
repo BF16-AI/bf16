@@ -5,8 +5,11 @@ import {
   CREDITS_URL,
   DEFAULT_FAST_MODEL,
   DEFAULT_MAIN_MODEL,
+  getManifestDefaults,
+  mergeModelAliases,
   resolveModelId,
 } from './constants.mjs';
+import { fetchCliManifest } from './api.mjs';
 import { ensureApiKey } from './auth.mjs';
 import { c, printHeader, printInfo, printOk, printWarn } from './ui.mjs';
 
@@ -165,12 +168,23 @@ export async function runProxy({
   ref = null,
   port = 4160,
   host = '127.0.0.1',
-  fastModel = DEFAULT_FAST_MODEL,
-  proModel = DEFAULT_MAIN_MODEL,
+  fastModel = null,
+  proModel = null,
 } = {}) {
   const apiKey = await ensureApiKey({ flagKey, ref });
-  const resolvedFast = resolveModelId(fastModel);
-  const resolvedPro = resolveModelId(proModel);
+  const manifestRes = await fetchCliManifest({ timeoutMs: 3000 });
+  const defaults = getManifestDefaults(manifestRes.manifest);
+  const aliases = mergeModelAliases(manifestRes.manifest);
+  const resolvedFast = resolveModelId(
+    fastModel || defaults.fast,
+    aliases,
+    defaults.fast
+  );
+  const resolvedPro = resolveModelId(
+    proModel || defaults.coding,
+    aliases,
+    defaults.coding
+  );
 
   printHeader(
     'proxy',

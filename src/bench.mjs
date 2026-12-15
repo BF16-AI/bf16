@@ -4,9 +4,15 @@ import {
   DEFAULT_MAIN_MODEL,
   FALLBACK_MODELS,
   OPENAI_BASE_URL,
+  getManifestDefaults,
+  mergeModelAliases,
   resolveModelId,
 } from './constants.mjs';
-import { fetchModels, measureStreamingCompletion } from './api.mjs';
+import {
+  fetchCliManifest,
+  fetchModels,
+  measureStreamingCompletion,
+} from './api.mjs';
 import { ensureApiKey } from './auth.mjs';
 import {
   c,
@@ -30,7 +36,12 @@ export async function runBench({
   json = false,
 } = {}) {
   const apiKey = await ensureApiKey({ flagKey, ref });
-  const catalogRes = await fetchModels(apiKey, { timeoutMs: 5000 });
+  const [manifestRes, catalogRes] = await Promise.all([
+    fetchCliManifest({ timeoutMs: 3000 }),
+    fetchModels(apiKey, { timeoutMs: 5000 }),
+  ]);
+  const defaults = getManifestDefaults(manifestRes.manifest);
+  const aliases = mergeModelAliases(manifestRes.manifest);
   const catalogById = new Map(
     (catalogRes.models.length > 0 ? catalogRes.models : FALLBACK_MODELS).map((m) => [
       m.id,
@@ -41,9 +52,15 @@ export async function runBench({
   const bf16Models = modelsArg
     ? String(modelsArg)
         .split(',')
-        .map((s) => resolveModelId(s.trim()))
+        .map((s) => resolveModelId(s.trim(), aliases, defaults.flagship))
         .filter(Boolean)
-    : [DEFAULT_FAST_TURBO_MODEL, DEFAULT_FAST_MODEL, DEFAULT_MAIN_MODEL];
+    : Array.from(
+        new Set([
+          aliases.fast || DEFAULT_FAST_TURBO_MODEL,
+          defaults.flagship || DEFAULT_FAST_MODEL,
+          defaults.coding || DEFAULT_MAIN_MODEL,
+        ])
+      );
 
   const targets = bf16Models.map((id) => ({
     provider: 'bf16.ai',

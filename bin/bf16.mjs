@@ -2,7 +2,11 @@
 
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { CLI_VERSION, DOCS_CLIENTS_URL } from '../src/constants.mjs';
+import {
+  CLI_VERSION,
+  DEFAULT_CLIENT_COUNT,
+  DOCS_CLIENTS_URL,
+} from '../src/constants.mjs';
 import { runLogin, runLogout, runReferral, runWhoami } from '../src/auth.mjs';
 import { launchClient, runSetup } from '../src/clients.mjs';
 import { listBackupSessions, restoreBackupSession } from '../src/backup.mjs';
@@ -140,7 +144,7 @@ ${c.bold('EXAMPLES')}
   ${c.dim('$')} npx bf16ai setup && npx bf16ai doctor
   ${c.dim('$')} npx bf16ai bench --models=turbo,main
 
-Full illustrated guides for 34 clients: ${c.cyan(DOCS_CLIENTS_URL)}
+Full illustrated guides for ${DEFAULT_CLIENT_COUNT} clients: ${c.cyan(DOCS_CLIENTS_URL)}
 `);
 }
 

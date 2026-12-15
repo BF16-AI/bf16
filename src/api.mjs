@@ -1,12 +1,117 @@
 import {
   API_ORIGIN,
+  CLI_MANIFEST_URL,
   CLI_VERSION,
   CREDITS_URL,
   FALLBACK_MODELS,
   OPENAI_BASE_URL,
+  normalizeManifestModels,
 } from './constants.mjs';
 
 const USER_AGENT = `bf16-cli/${CLI_VERSION}`;
+const MANIFEST_CACHE_TTL_MS = 5 * 60 * 1000;
+
+let cachedManifest = null;
+let cachedManifestAt = 0;
+let cachedManifestUrl = null;
+
+export function clearCliManifestCache() {
+  cachedManifest = null;
+  cachedManifestAt = 0;
+  cachedManifestUrl = null;
+}
+
+/**
+ * Fetches `GET /v1/cli-manifest.json` with a strict short timeout (default 3s),
+ * in-process TTL cache, and silent graceful fallback when offline or unreachable.
+ */
+export async function fetchCliManifest({
+  timeoutMs = 3000,
+  forceRefresh = false,
+  url = CLI_MANIFEST_URL,
+  fetchImpl = globalThis.fetch,
+} = {}) {
+  const now = Date.now();
+  if (
+    !forceRefresh &&
+    cachedManifest &&
+    cachedManifestUrl === url &&
+    now - cachedManifestAt < MANIFEST_CACHE_TTL_MS
+  ) {
+    return {
+      ok: true,
+      status: 200,
+      latencyMs: 0,
+      manifest: cachedManifest,
+      fromCache: true,
+      fromFallback: false,
+    };
+  }
+
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), Math.min(timeoutMs, 3000));
+  const started = Date.now();
+  try {
+    const res = await fetchImpl(url, {
+      method: 'GET',
+      headers: {
+        Accept: 'application/json',
+        'User-Agent': USER_AGENT,
+      },
+      signal: controller.signal,
+    });
+    const latencyMs = Date.now() - started;
+    if (!res.ok) {
+      return {
+        ok: false,
+        status: res.status,
+        latencyMs,
+        manifest: null,
+        fromCache: false,
+        fromFallback: true,
+      };
+    }
+    const json = await res.json();
+    if (
+      !json ||
+      typeof json !== 'object' ||
+      typeof json.schema_version !== 'number' ||
+      !Array.isArray(json.models) ||
+      json.models.length === 0
+    ) {
+      return {
+        ok: false,
+        status: res.status,
+        latencyMs,
+        manifest: null,
+        fromCache: false,
+        fromFallback: true,
+      };
+    }
+    cachedManifest = json;
+    cachedManifestAt = Date.now();
+    cachedManifestUrl = url;
+    return {
+      ok: true,
+      status: res.status,
+      latencyMs,
+      manifest: json,
+      fromCache: false,
+      fromFallback: false,
+    };
+  } catch {
+    return {
+      ok: false,
+      status: 0,
+      latencyMs: Date.now() - started,
+      manifest: null,
+      fromCache: false,
+      fromFallback: true,
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 export async function fetchMe(apiKey, { timeoutMs = 8000 } = {}) {
   const controller = new AbortController();
@@ -48,14 +153,47 @@ export async function fetchMe(apiKey, { timeoutMs = 8000 } = {}) {
       ok: false,
       status: 0,
       latencyMs: Date.now() - started,
-      error: err?.name === 'AbortError' ? 'Request timed out' : String(err?.message || err),
+      error:
+        err?.name === 'AbortError'
+          ? 'Request timed out'
+          : String(err?.message || err),
     };
   } finally {
     clearTimeout(timer);
   }
 }
 
-export async function fetchModels(apiKey = null, { timeoutMs = 8000 } = {}) {
+export async function fetchModels(
+  apiKey = null,
+  {
+    timeoutMs = 8000,
+    fetchImpl = globalThis.fetch,
+    manifestUrl = CLI_MANIFEST_URL,
+  } = {}
+) {
+  // For unauthenticated discovery, prefer the edge-cached CLI manifest first
+  // so newly launched models, aliases, and exact pricing arrive in one hop.
+  if (!apiKey) {
+    const mRes = await fetchCliManifest({
+      timeoutMs: Math.min(timeoutMs, 3000),
+      url: manifestUrl,
+      fetchImpl,
+    });
+    if (mRes.ok && mRes.manifest) {
+      const normalized = normalizeManifestModels(mRes.manifest);
+      if (normalized.length > 0) {
+        return {
+          ok: true,
+          status: mRes.status,
+          latencyMs: mRes.latencyMs,
+          models: normalized,
+          manifest: mRes.manifest,
+          fromFallback: false,
+        };
+      }
+    }
+  }
+
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   const started = Date.now();
@@ -65,13 +203,31 @@ export async function fetchModels(apiKey = null, { timeoutMs = 8000 } = {}) {
   }
 
   try {
-    const res = await fetch(`${OPENAI_BASE_URL}/models`, {
+    const res = await fetchImpl(`${OPENAI_BASE_URL}/models`, {
       method: 'GET',
       headers,
       signal: controller.signal,
     });
     const latencyMs = Date.now() - started;
     if (!res.ok) {
+      const mRes = await fetchCliManifest({
+        timeoutMs: Math.min(timeoutMs, 3000),
+        url: manifestUrl,
+        fetchImpl,
+      });
+      if (mRes.ok && mRes.manifest) {
+        const fromManifest = normalizeManifestModels(mRes.manifest);
+        if (fromManifest.length > 0) {
+          return {
+            ok: true,
+            status: mRes.status,
+            latencyMs: mRes.latencyMs,
+            models: fromManifest,
+            manifest: mRes.manifest,
+            fromFallback: false,
+          };
+        }
+      }
       return {
         ok: false,
         status: res.status,
@@ -151,7 +307,10 @@ export async function fetchModels(apiKey = null, { timeoutMs = 8000 } = {}) {
       ok: false,
       status: 0,
       latencyMs: Date.now() - started,
-      error: err?.name === 'AbortError' ? 'Request timed out' : String(err?.message || err),
+      error:
+        err?.name === 'AbortError'
+          ? 'Request timed out'
+          : String(err?.message || err),
       models: FALLBACK_MODELS,
       fromFallback: true,
     };
@@ -259,7 +418,10 @@ export async function measureStreamingCompletion({
     const outputTokens =
       usage?.completion_tokens ||
       Math.max(1, Math.round((content.length + reasoning.length) / 4));
-    const genSeconds = Math.max(0.05, (totalMs - (ttftMs ?? totalMs * 0.2)) / 1000);
+    const genSeconds = Math.max(
+      0.05,
+      (totalMs - (ttftMs ?? totalMs * 0.2)) / 1000
+    );
     const tokPerSec = outputTokens / genSeconds;
 
     return {
@@ -276,7 +438,8 @@ export async function measureStreamingCompletion({
     return {
       ok: false,
       status: 0,
-      error: err?.name === 'AbortError' ? 'Timed out' : String(err?.message || err),
+      error:
+        err?.name === 'AbortError' ? 'Timed out' : String(err?.message || err),
     };
   } finally {
     clearTimeout(timer);
@@ -284,10 +447,13 @@ export async function measureStreamingCompletion({
 }
 
 export function getTopUpHint(statusOrBalance) {
-  if (statusOrBalance === 402 || (typeof statusOrBalance === 'number' && statusOrBalance < 0.1)) {
+  if (
+    statusOrBalance === 402 ||
+    (typeof statusOrBalance === 'number' && statusOrBalance < 0.1)
+  ) {
     return `Top up credits in seconds (pay-as-you-go, never expires): ${CREDITS_URL}`;
   }
   return null;
 }
 
-export { API_ORIGIN, OPENAI_BASE_URL };
+export { API_ORIGIN, CLI_MANIFEST_URL, OPENAI_BASE_URL };

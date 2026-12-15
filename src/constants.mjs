@@ -1,4 +1,4 @@
-export const CLI_VERSION = '1.1.0';
+export const CLI_VERSION = '1.2.0';
 
 export const API_ORIGIN = (
   process.env.BF16_API_ORIGIN || 'https://api.bf16.ai'
@@ -9,11 +9,13 @@ export const APP_ORIGIN = (
 ).replace(/\/+$/, '');
 
 export const OPENAI_BASE_URL = `${API_ORIGIN}/v1`;
+export const CLI_MANIFEST_URL = `${OPENAI_BASE_URL}/cli-manifest.json`;
 export const CREDITS_URL = `${APP_ORIGIN}/dashboard/credits`;
 export const KEYS_URL = `${APP_ORIGIN}/dashboard/keys`;
 export const REFERRALS_URL = `${APP_ORIGIN}/dashboard/referrals`;
 export const CLI_AUTH_URL = `${APP_ORIGIN}/cli-auth`;
 export const DOCS_CLIENTS_URL = `${APP_ORIGIN}/docs/clients`;
+export const DEFAULT_CLIENT_COUNT = 48;
 
 export const DEFAULT_MAIN_MODEL = 'zai-org/glm-5.3-uncensored';
 export const DEFAULT_FLASH_VISION_MODEL = 'zai-org/glm-5.3-flash-uncensored';
@@ -27,8 +29,9 @@ export const DEFAULT_QWEN_MODEL = 'qwen/qwen4-35b-a3b-uncensored';
 export const MODEL_ALIASES = {
   main: DEFAULT_MAIN_MODEL,
   glm: DEFAULT_MAIN_MODEL,
-  flagship: DEFAULT_MAIN_MODEL,
-  flash: DEFAULT_FLASH_VISION_MODEL,
+  flagship: DEFAULT_FAST_MODEL,
+  flash: DEFAULT_FAST_MODEL,
+  'glm-flash': DEFAULT_FLASH_VISION_MODEL,
   vision: DEFAULT_FLASH_VISION_MODEL,
   fast: DEFAULT_FAST_MODEL,
   turbo: DEFAULT_FAST_TURBO_MODEL,
@@ -47,8 +50,8 @@ export const MODEL_ALIASES = {
 };
 
 /**
- * Fallback catalog metadata used when offline or before `/v1/models` is fetched.
- * Pricing is USD per 1M tokens (input / cached input / output).
+ * Fallback catalog metadata used when offline or before `/v1/cli-manifest.json`
+ * or `/v1/models` is fetched. Pricing is USD per 1M tokens (input / cached / output).
  */
 export const FALLBACK_MODELS = [
   {
@@ -165,9 +168,77 @@ export const REFERENCE_PRICING = {
   },
 };
 
-export function resolveModelId(input) {
-  if (!input) return DEFAULT_MAIN_MODEL;
+export function getManifestDefaults(manifest = null) {
+  const d = manifest?.defaults || {};
+  return {
+    flagship: d.flagship || DEFAULT_FAST_MODEL,
+    fast: d.fast || DEFAULT_FAST_MODEL,
+    coding: d.coding || DEFAULT_MAIN_MODEL,
+    reasoning: d.reasoning || DEFAULT_PRO_MODEL,
+    budget: d.budget || DEFAULT_QWEN_MODEL,
+    router: d.router || 'bf16/auto',
+  };
+}
+
+export function mergeModelAliases(manifest = null) {
+  const merged = { ...MODEL_ALIASES };
+  const defaults = getManifestDefaults(manifest);
+  merged.flagship = defaults.flagship;
+  merged.main = defaults.coding;
+  merged.pro = defaults.reasoning;
+  merged.budget = defaults.budget;
+  if (manifest?.aliases && typeof manifest.aliases === 'object') {
+    for (const [k, v] of Object.entries(manifest.aliases)) {
+      if (typeof k === 'string' && typeof v === 'string' && v.trim()) {
+        merged[k.toLowerCase()] = v.trim();
+      }
+    }
+  }
+  return merged;
+}
+
+export function normalizeManifestModels(manifest) {
+  if (!manifest || !Array.isArray(manifest.models)) return [];
+  return manifest.models
+    .filter((m) => m && typeof m.id === 'string' && m.id.trim().length > 0)
+    .map((m) => {
+      const pricing = m.pricing_per_million || null;
+      const caps = m.capabilities || {};
+      return {
+        id: m.id,
+        name: m.name || m.id,
+        family: m.family || m.id.split('/')[0] || 'bf16',
+        isRouter: Boolean(m.is_router),
+        sortOrder: typeof m.sort_order === 'number' ? m.sort_order : 100,
+        contextWindow: m.context_window || 1048576,
+        maxOutputTokens: m.max_output_tokens || 131072,
+        inputPerMillion:
+          typeof pricing?.input === 'number' ? pricing.input : null,
+        cachedInputPerMillion:
+          typeof pricing?.cached_input === 'number'
+            ? pricing.cached_input
+            : null,
+        outputPerMillion:
+          typeof pricing?.output === 'number' ? pricing.output : null,
+        supportsVision: Boolean(caps.vision),
+        supportsReasoning: Boolean(caps.reasoning ?? true),
+        supportsTools: Boolean(caps.tool_calling ?? true),
+        aliases: Array.isArray(m.aliases) ? m.aliases : [],
+      };
+    });
+}
+
+export function resolveModelId(
+  input,
+  extraAliases = null,
+  defaultModel = DEFAULT_MAIN_MODEL
+) {
+  if (!input) return defaultModel;
   const trimmed = String(input).trim();
   const lower = trimmed.toLowerCase();
+  if (extraAliases && typeof extraAliases === 'object') {
+    if (extraAliases[lower]) return extraAliases[lower];
+    if (extraAliases[trimmed]) return extraAliases[trimmed];
+  }
   return MODEL_ALIASES[lower] || trimmed;
 }
