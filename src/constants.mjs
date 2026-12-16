@@ -1,4 +1,4 @@
-export const CLI_VERSION = '1.2.0';
+export const CLI_VERSION = '1.2.1';
 
 export const API_ORIGIN = (
   process.env.BF16_API_ORIGIN || 'https://api.bf16.ai'
@@ -23,7 +23,8 @@ export const DEFAULT_FAST_MODEL = 'deepseek/deepseek-v4.1-flash-uncensored';
 export const DEFAULT_FAST_TURBO_MODEL =
   'deepseek/deepseek-v4.1-flash-uncensored-fast';
 export const DEFAULT_PRO_MODEL = 'moonshotai/kimi-k3.1-pro-uncensored';
-export const DEFAULT_EXL3_MODEL = 'bf16/deepseek-v4.1-flash-1017-exl3-2.5bpw';
+/** @deprecated Retired SKU; seamlessly routed to DeepSeek V4.1 Flash 1214. */
+export const DEFAULT_EXL3_MODEL = 'deepseek/deepseek-v4.1-flash-uncensored';
 export const DEFAULT_QWEN_MODEL = 'qwen/qwen4-35b-a3b-uncensored';
 
 export const MODEL_ALIASES = {
@@ -35,12 +36,14 @@ export const MODEL_ALIASES = {
   vision: DEFAULT_FLASH_VISION_MODEL,
   fast: DEFAULT_FAST_MODEL,
   turbo: DEFAULT_FAST_TURBO_MODEL,
+  '1214-fast': DEFAULT_FAST_TURBO_MODEL,
+  '1214-turbo': DEFAULT_FAST_TURBO_MODEL,
   deepseek: DEFAULT_FAST_MODEL,
   '1214': DEFAULT_FAST_MODEL,
-  '1017': DEFAULT_EXL3_MODEL,
+  '1017': DEFAULT_FAST_MODEL,
   pro: DEFAULT_PRO_MODEL,
   kimi: DEFAULT_PRO_MODEL,
-  exl3: DEFAULT_EXL3_MODEL,
+  exl3: DEFAULT_FAST_MODEL,
   qwen: DEFAULT_QWEN_MODEL,
   qwen4: DEFAULT_QWEN_MODEL,
   auto: 'bf16/auto',
@@ -69,25 +72,12 @@ export const FALLBACK_MODELS = [
   },
   {
     id: DEFAULT_FAST_TURBO_MODEL,
-    name: 'DeepSeek V4.1 Flash (Uncensored Fast)',
+    name: 'DeepSeek V4.1 Flash 1214 Fast (Uncensored)',
     contextWindow: 1048576,
     maxOutputTokens: 131072,
     inputPerMillion: 0.28,
     cachedInputPerMillion: 0.055,
     outputPerMillion: 1.12,
-    supportsVision: true,
-    supportsReasoning: true,
-    supportsTools: true,
-    tier: 'fast',
-  },
-  {
-    id: DEFAULT_EXL3_MODEL,
-    name: 'DeepSeek V4.1 Flash 1017 EXL3 2.5bpw (bf16)',
-    contextWindow: 1048576,
-    maxOutputTokens: 65536,
-    inputPerMillion: 0.2548,
-    cachedInputPerMillion: 0.0441,
-    outputPerMillion: 0.98,
     supportsVision: true,
     supportsReasoning: true,
     supportsTools: true,

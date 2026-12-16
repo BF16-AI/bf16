@@ -6,8 +6,8 @@ import test from 'node:test';
 
 import { parseArgs } from '../bin/bf16.mjs';
 import {
-  DEFAULT_EXL3_MODEL,
   DEFAULT_FAST_MODEL,
+  DEFAULT_FAST_TURBO_MODEL,
   DEFAULT_MAIN_MODEL,
   DEFAULT_PRO_MODEL,
   DEFAULT_QWEN_MODEL,
@@ -80,23 +80,32 @@ test('resolveModelId expands aliases cleanly', () => {
   assert.equal(resolveModelId('main'), DEFAULT_MAIN_MODEL);
   assert.equal(resolveModelId('fast'), DEFAULT_FAST_MODEL);
   assert.equal(resolveModelId('1214'), DEFAULT_FAST_MODEL);
-  assert.equal(resolveModelId('1017'), DEFAULT_EXL3_MODEL);
+  assert.equal(resolveModelId('1214-fast'), DEFAULT_FAST_TURBO_MODEL);
+  assert.equal(resolveModelId('turbo'), DEFAULT_FAST_TURBO_MODEL);
+  assert.equal(resolveModelId('1017'), DEFAULT_FAST_MODEL);
+  assert.equal(resolveModelId('exl3'), DEFAULT_FAST_MODEL);
   assert.equal(resolveModelId('qwen'), DEFAULT_QWEN_MODEL);
   assert.equal(resolveModelId('qwen4'), DEFAULT_QWEN_MODEL);
   assert.equal(resolveModelId('pro'), DEFAULT_PRO_MODEL);
   assert.equal(resolveModelId('custom/model'), 'custom/model');
 });
 
-test('FALLBACK_MODELS matches current 1214, 1017 EXL3, and Qwen4 specs', () => {
+test('FALLBACK_MODELS matches current 1214, 1214 Fast, and Qwen4 specs', () => {
   const byId = new Map(FALLBACK_MODELS.map((m) => [m.id, m]));
+  assert.equal(FALLBACK_MODELS.length, 6);
+  assert.equal(byId.has('bf16/deepseek-v4.1-flash-1017-exl3-2.5bpw'), false);
+
   const ds1214 = byId.get(DEFAULT_FAST_MODEL);
   assert.equal(ds1214.inputPerMillion, 0.24);
   assert.equal(ds1214.outputPerMillion, 0.9);
   assert.equal(ds1214.maxOutputTokens, 131072);
 
-  const exl3 = byId.get(DEFAULT_EXL3_MODEL);
-  assert.equal(exl3.contextWindow, 1048576);
-  assert.equal(exl3.maxOutputTokens, 65536);
+  const dsFast = byId.get(DEFAULT_FAST_TURBO_MODEL);
+  assert.equal(dsFast.name, 'DeepSeek V4.1 Flash 1214 Fast (Uncensored)');
+  assert.equal(dsFast.contextWindow, 1048576);
+  assert.equal(dsFast.maxOutputTokens, 131072);
+  assert.equal(dsFast.inputPerMillion, 0.28);
+  assert.equal(dsFast.outputPerMillion, 1.12);
 
   const qwen = byId.get(DEFAULT_QWEN_MODEL);
   assert.equal(qwen.inputPerMillion, 0.058);
@@ -118,7 +127,7 @@ test('buildZedProviderSnippet keeps all concrete models even when routers appear
   assert.ok(ids.includes(DEFAULT_QWEN_MODEL));
   assert.ok(ids.includes(DEFAULT_MAIN_MODEL));
   assert.ok(ids.includes(DEFAULT_PRO_MODEL));
-  assert.ok(ids.includes(DEFAULT_EXL3_MODEL));
+  assert.ok(ids.includes(DEFAULT_FAST_TURBO_MODEL));
 });
 
 test('credentials save/load/resolve/clear respects precedence and 0600 permissions', () => {
