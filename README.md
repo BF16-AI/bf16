@@ -82,7 +82,7 @@ npx bf16ai cost main --in=500000 --out=25000 --cache=0.8
 # Zero-logging local routing proxy (http://127.0.0.1:4160/v1) with bf16/smart alias
 npx bf16ai proxy --port=4160
 
-# Share your referral invite command (+20% first-top-up bonus for friends)
+# Print your personal ?ref=<code> link and CLI invite command (5% permanent ongoing token credits; new-user perk in Console -> Referrals)
 npx bf16ai referral
 ```
 
@@ -95,7 +95,9 @@ npm create bf16 my-app
 ## Related Packages & Links
 
 - Website & Console: [https://bf16.ai](https://bf16.ai)
-- Illustrated Setup Guides (48 clients, incl. WorkBuddy): [https://bf16.ai/docs/clients](https://bf16.ai/docs/clients)
+- Illustrated Setup Guides (57 clients, incl. WorkBuddy): [https://bf16.ai/docs/clients](https://bf16.ai/docs/clients)
+- **Creator Grants (`$20–$50` non-cash API credits + `5%` permanent ongoing token credits via `npx bf16ai claude --ref=<code>`):** [https://bf16.ai/creator-grants](https://bf16.ai/creator-grants)
+- **Open-Source Inference Grants (`$50` non-cash API credits):** [https://bf16.ai/open-source](https://bf16.ai/open-source)
 - Vercel AI SDK Provider: [`bf16-ai-sdk-provider`](https://www.npmjs.com/package/bf16-ai-sdk-provider)
 - Official MCP Server: [`bf16-mcp-server`](https://www.npmjs.com/package/bf16-mcp-server)
 - GitHub: [https://github.com/BF16-AI/bf16](https://github.com/BF16-AI/bf16)
