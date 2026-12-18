@@ -96,7 +96,7 @@ npm create bf16 my-app
 
 - Website & Console: [https://bf16.ai](https://bf16.ai)
 - Illustrated Setup Guides (57 clients, incl. WorkBuddy): [https://bf16.ai/docs/clients](https://bf16.ai/docs/clients)
-- **Creator Grants (`$20–$50` non-cash API credits, up to `$150` viral bonus + `5%` permanent ongoing token credits via `npx bf16ai claude --ref=<code>`):** [https://bf16.ai/creator-grants](https://bf16.ai/creator-grants) (established public platforms, 48h visibility & organic readership review)
+- **Creator Grants (`$20–$50` non-cash API credits, up to `$150` viral bonus + `5%` permanent ongoing token credits via `npx bf16ai claude --ref=<code>`):** [https://bf16.ai/creator-grants](https://bf16.ai/creator-grants) (established public platforms, 3h initial email receipt, 72h visibility & organic readership review)
 - **Open-Source Inference Grants (`$50` non-cash API credits):** [https://bf16.ai/open-source](https://bf16.ai/open-source)
 - Vercel AI SDK Provider: [`bf16-ai-sdk-provider`](https://www.npmjs.com/package/bf16-ai-sdk-provider)
 - Official MCP Server: [`bf16-mcp-server`](https://www.npmjs.com/package/bf16-mcp-server)
