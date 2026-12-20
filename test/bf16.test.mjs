@@ -96,8 +96,9 @@ test('FALLBACK_MODELS matches current 1214, 1214 Fast, and Qwen4 specs', () => {
   assert.equal(byId.has('bf16/deepseek-v4.1-flash-1017-exl3-2.5bpw'), false);
 
   const ds1214 = byId.get(DEFAULT_FAST_MODEL);
-  assert.equal(ds1214.inputPerMillion, 0.24);
-  assert.equal(ds1214.outputPerMillion, 0.9);
+  assert.equal(ds1214.inputPerMillion, 0.14);
+  assert.equal(ds1214.cachedInputPerMillion, 0.045);
+  assert.equal(ds1214.outputPerMillion, 0.55);
   assert.equal(ds1214.maxOutputTokens, 131072);
 
   const dsFast = byId.get(DEFAULT_FAST_TURBO_MODEL);
@@ -105,6 +106,7 @@ test('FALLBACK_MODELS matches current 1214, 1214 Fast, and Qwen4 specs', () => {
   assert.equal(dsFast.contextWindow, 1048576);
   assert.equal(dsFast.maxOutputTokens, 131072);
   assert.equal(dsFast.inputPerMillion, 0.28);
+  assert.equal(dsFast.cachedInputPerMillion, 0.055);
   assert.equal(dsFast.outputPerMillion, 1.12);
 
   const qwen = byId.get(DEFAULT_QWEN_MODEL);

@@ -1,4 +1,4 @@
-export const CLI_VERSION = '1.2.1';
+export const CLI_VERSION = '1.2.2';
 
 export const API_ORIGIN = (
   process.env.BF16_API_ORIGIN || 'https://api.bf16.ai'
@@ -62,9 +62,9 @@ export const FALLBACK_MODELS = [
     name: 'DeepSeek V4.1 Flash 1214 (Uncensored)',
     contextWindow: 1048576,
     maxOutputTokens: 131072,
-    inputPerMillion: 0.24,
+    inputPerMillion: 0.14,
     cachedInputPerMillion: 0.045,
-    outputPerMillion: 0.9,
+    outputPerMillion: 0.55,
     supportsVision: true,
     supportsReasoning: true,
     supportsTools: true,

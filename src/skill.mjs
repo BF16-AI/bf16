@@ -31,7 +31,7 @@ Use this skill when the user asks to:
 - If the \`bf16-mcp-server\` MCP server is available, call \`bf16_complete\`, \`bf16_list_models\`, or \`bf16_estimate_cost\`.
 - Otherwise, call the OpenAI-compatible API directly using \`$BF16_API_KEY\`:
   - Base URL: \`${OPENAI_BASE_URL}\`
-  - Flagship 1M model (DeepSeek V4.1 Flash 1214, $0.24/$0.90): \`${DEFAULT_FAST_MODEL}\`
+  - Flagship 1M model (DeepSeek V4.1 Flash 1214, $0.14/$0.55 uncached — below Official Peak & Off-Peak*; cache $0.045 priced separately): \`${DEFAULT_FAST_MODEL}\`
   - Deep coding flagship 1M model (GLM-5.3): \`${DEFAULT_MAIN_MODEL}\`
   - Budget 1M + Vision subagent model (Qwen4 35B-A3B, $0.058/$0.34): \`${DEFAULT_QWEN_MODEL}\`
   - Account balance check: \`GET ${OPENAI_BASE_URL}/me\`
