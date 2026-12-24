@@ -40,7 +40,7 @@ bf16 claude
 | `npx bf16ai pi` | Anthropic `/v1/messages` | Registers `bf16` provider and launches `pi --provider bf16`. |
 | `npx bf16ai qwen` | OpenAI `/v1/chat/completions` | Injects `OPENAI_BASE_URL=https://api.bf16.ai/v1` and launches `qwen`. |
 
-Model shorthand flags supported on every launcher: `--fast` (`deepseek-v4.1-flash-uncensored`, 1214, `$0.14/$0.55` uncached — below Official Peak & Off-Peak*; cache `$0.045` priced separately — see [pricing disclosure](https://bf16.ai/pricing#pricing-footnote)), `--turbo` (`deepseek-v4.1-flash-uncensored-fast`, 1214 Fast, ~200+ tok/s / 3× faster decode, `$0.28/$1.12`), `--flash` (`glm-5.3-flash-uncensored`), `--pro` (`kimi-k3.1-pro-uncensored`), or `--model <id>` (including aliases `qwen` / `qwen4`, `1214`, `1214-fast`, and legacy `1017` / `exl3` auto-routed to 1214).
+Model shorthand flags supported on every launcher: `--fast` (`deepseek-v4.1-flash-uncensored`, 1214, `$0.14/$0.55` uncached — below Official Peak & Off-Peak*; cache `$0.045` priced separately — see [pricing disclosure](https://bf16.ai/pricing#pricing-footnote)), `--turbo` (`deepseek-v4.1-flash-uncensored-fast`, 1214 Fast, ~200+ tok/s / 3× faster decode, `$0.28/$1.12`), `--flash` (`glm-5.3-flash-uncensored`), `--pro` (`kimi-k3.1-pro-uncensored`), or `--model <id>` (including aliases `qwen` / `qwen4`, `1214`, `1214-fast`, and legacy `1017` / `exl3` auto-routed to 1214). GLM-5.4 has no shorthand: use `--model zai-org/glm-5.4-uncensored` (`$2.00/$4.40`, vision, slower output than GLM-5.3).
 
 ### Auto-Setup, Rollback, Statusline & Sidecar Skill
 

@@ -14,6 +14,7 @@ import {
   FALLBACK_MODELS,
   getManifestDefaults,
   mergeModelAliases,
+  MODEL_ALIASES,
   normalizeManifestModels,
   resolveModelId,
 } from '../src/constants.mjs';
@@ -92,7 +93,7 @@ test('resolveModelId expands aliases cleanly', () => {
 
 test('FALLBACK_MODELS matches current 1214, 1214 Fast, and Qwen4 specs', () => {
   const byId = new Map(FALLBACK_MODELS.map((m) => [m.id, m]));
-  assert.equal(FALLBACK_MODELS.length, 6);
+  assert.equal(FALLBACK_MODELS.length, 7);
   assert.equal(byId.has('bf16/deepseek-v4.1-flash-1017-exl3-2.5bpw'), false);
 
   const ds1214 = byId.get(DEFAULT_FAST_MODEL);
@@ -113,6 +114,20 @@ test('FALLBACK_MODELS matches current 1214, 1214 Fast, and Qwen4 specs', () => {
   assert.equal(qwen.inputPerMillion, 0.058);
   assert.equal(qwen.outputPerMillion, 0.34);
   assert.equal(qwen.maxOutputTokens, 131072);
+
+  const glm54 = byId.get('zai-org/glm-5.4-uncensored');
+  assert.equal(glm54.name, 'GLM-5.4 (Uncensored)');
+  assert.equal(glm54.inputPerMillion, 2.0);
+  assert.equal(glm54.cachedInputPerMillion, 0.28);
+  assert.equal(glm54.outputPerMillion, 4.4);
+  assert.equal(glm54.maxOutputTokens, 131072);
+  assert.equal(glm54.supportsVision, true);
+});
+
+test('GLM-5.4 is listed but no default or shorthand picks it', () => {
+  assert.equal(resolveModelId('glm'), DEFAULT_MAIN_MODEL);
+  assert.equal(DEFAULT_MAIN_MODEL, 'zai-org/glm-5.3-uncensored');
+  assert.ok(!Object.values(MODEL_ALIASES).includes('zai-org/glm-5.4-uncensored'));
 });
 
 test('buildZedProviderSnippet keeps all concrete models even when routers appear first', () => {

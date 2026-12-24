@@ -1,4 +1,4 @@
-export const CLI_VERSION = '1.2.2';
+export const CLI_VERSION = '1.2.3';
 
 export const API_ORIGIN = (
   process.env.BF16_API_ORIGIN || 'https://api.bf16.ai'
@@ -118,6 +118,19 @@ export const FALLBACK_MODELS = [
     cachedInputPerMillion: 0.25,
     outputPerMillion: 4.2,
     supportsVision: false,
+    supportsReasoning: true,
+    supportsTools: true,
+    tier: 'flagship',
+  },
+  {
+    id: 'zai-org/glm-5.4-uncensored',
+    name: 'GLM-5.4 (Uncensored)',
+    contextWindow: 1048576,
+    maxOutputTokens: 131072,
+    inputPerMillion: 2.0,
+    cachedInputPerMillion: 0.28,
+    outputPerMillion: 4.4,
+    supportsVision: true,
     supportsReasoning: true,
     supportsTools: true,
     tier: 'flagship',
