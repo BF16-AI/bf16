@@ -1,4 +1,9 @@
-export const CLI_VERSION = '1.2.3';
+export const CLI_VERSION = '1.2.4';
+
+// Output limit written into client configs. Models accept more (see
+// maxOutputTokens), but clients send this value with every request and the
+// full amount is reserved from the balance until the reply ends.
+export const CLIENT_OUTPUT_LIMIT = 32768;
 
 export const API_ORIGIN = (
   process.env.BF16_API_ORIGIN || 'https://api.bf16.ai'

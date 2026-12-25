@@ -111,7 +111,7 @@ export async function runDoctor({ flagKey = null, json = false } = {}) {
 
   if (!resolved.key) {
     printWarn('Auth: No API key configured yet.');
-    printInfo(`Run ${c.cyan('npx bf16ai login')} to sign in and claim $0.20 starter credit.`);
+    printInfo(`Run ${c.cyan('npx bf16ai login')} to sign in. Eligible new accounts get $0.20 in trial credit.`);
   } else if (meRes?.ok) {
     const avail = Number(meRes.data?.balance?.available_usd ?? 0);
     const tier = meRes.data?.tier?.name || `Tier ${meRes.data?.tier?.id ?? 0}`;

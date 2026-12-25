@@ -4,6 +4,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import {
   API_ORIGIN,
+  CLIENT_OUTPUT_LIMIT,
   CREDITS_URL,
   DEFAULT_CLIENT_COUNT,
   DEFAULT_FAST_MODEL,
@@ -59,6 +60,13 @@ env_key = "BF16_API_KEY"
 `;
 }
 
+function clientOutputLimit(model) {
+  return Math.min(
+    model.maxOutputTokens || CLIENT_OUTPUT_LIMIT,
+    CLIENT_OUTPUT_LIMIT
+  );
+}
+
 export function buildOpenCodeConfig(models = FALLBACK_MODELS) {
   const modelsObj = {};
   for (const m of models) {
@@ -75,7 +83,7 @@ export function buildOpenCodeConfig(models = FALLBACK_MODELS) {
       },
       limit: {
         context: m.contextWindow || 1048576,
-        output: m.maxOutputTokens || 131072,
+        output: clientOutputLimit(m),
       },
     };
   }
@@ -112,7 +120,7 @@ export function buildPiModelsConfig(models = FALLBACK_MODELS) {
           reasoning: Boolean(m.supportsReasoning ?? true),
           input: m.supportsVision ? ['text', 'image'] : ['text'],
           contextWindow: m.contextWindow || 1048576,
-          maxTokens: m.maxOutputTokens || 131072,
+          maxTokens: clientOutputLimit(m),
         })),
       },
     },
@@ -133,7 +141,7 @@ export function buildZedProviderSnippet(models = FALLBACK_MODELS) {
       name: m.id,
       display_name: m.name || m.id,
       max_tokens: m.contextWindow || 1048576,
-      max_output_tokens: m.maxOutputTokens || 131072,
+      max_output_tokens: clientOutputLimit(m),
       capabilities: {
         tools: Boolean(m.supportsTools ?? true),
         images: Boolean(m.supportsVision),
