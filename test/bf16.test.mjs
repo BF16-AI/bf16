@@ -42,6 +42,7 @@ import {
   buildClientSetupPreview,
   buildCodexProfileToml,
   buildOpenCodeConfig,
+  buildPiModelsConfig,
   buildZedProviderSnippet,
 } from '../src/clients.mjs';
 import { diagnoseEnvIssues } from '../src/doctor.mjs';
@@ -599,4 +600,18 @@ test('fetchCliManifest falls back silently and gracefully when offline or server
   assert.equal(modelsRes.fromFallback, true);
   assert.equal(modelsRes.models.length, FALLBACK_MODELS.length);
   clearCliManifestCache();
+});
+
+test('client configs cap the output limit below the model maximum', () => {
+  const small = { id: 'example/small', maxOutputTokens: 8192 };
+  const models = [...FALLBACK_MODELS, small];
+  const opencode = buildOpenCodeConfig(models).provider.bf16.models;
+  const pi = buildPiModelsConfig(models).providers.bf16.models;
+  const zed = buildZedProviderSnippet(models).available_models;
+  for (const m of models) {
+    const expected = m === small ? 8192 : 32768;
+    assert.equal(opencode[m.id].limit.output, expected);
+    assert.equal(pi.find((x) => x.id === m.id).maxTokens, expected);
+    assert.equal(zed.find((x) => x.name === m.id).max_output_tokens, expected);
+  }
 });

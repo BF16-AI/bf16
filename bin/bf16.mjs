@@ -111,7 +111,7 @@ export function parseArgs(argv) {
 function printHelp() {
   console.log(`
 ${c.bold(c.cyan('bf16'))} ${c.dim(`v${CLI_VERSION}`)} — Uncensored 1M-context LLM API CLI (${c.cyan('https://bf16.ai')})
-Zero Data Retention · OpenAI + Anthropic + Responses APIs · $0.20 starter credit
+Zero Data Retention · OpenAI + Anthropic + Responses APIs · $0.20 in trial credit for eligible new accounts
 
 ${c.bold('ZERO-TOUCH LAUNCHERS')} ${c.dim('(never modifies your existing Claude/OpenCode configs)')}
   ${c.cyan('npx bf16ai claude')} [--fast|--pro|--model <id>]   Run Claude Code on bf16.ai (1M ctx)

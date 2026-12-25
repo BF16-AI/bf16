@@ -310,7 +310,7 @@ export async function runLogin({
   }
 
   if (!quiet) {
-    printHeader('login', 'Sign in to bf16.ai (Zero Data Retention · $0.20 starter credit)');
+    printHeader('login', 'Sign in to bf16.ai (Zero Data Retention · $0.20 in trial credit for eligible new accounts)');
   }
 
   const state = crypto.randomBytes(24).toString('hex');
