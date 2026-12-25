@@ -1,4 +1,4 @@
-export const CLI_VERSION = '1.2.4';
+export const CLI_VERSION = '1.2.5';
 
 // Output limit written into client configs. Models accept more (see
 // maxOutputTokens), but clients send this value with every request and the

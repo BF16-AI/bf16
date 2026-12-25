@@ -507,9 +507,13 @@ export function runLogout() {
 export function runReferral({ code = null } = {}) {
   const creds = loadCredentials();
   const refCode = code || creds?.referralCode || null;
-  printHeader('referral', 'Invite friends to bf16.ai — they get +20% bonus on first top-up');
+  printHeader(
+    'referral',
+    'Invite friends to bf16.ai. They can get a first top-up bonus; see your referral page for the conditions.'
+  );
+  printInfo(`Referral page: ${c.cyan(REFERRALS_URL)}`);
   if (!refCode) {
-    printInfo(`Find your personal referral code at ${c.cyan(REFERRALS_URL)}`);
+    printInfo('Your personal referral code is on that page.');
     printInfo(`Or re-authenticate via ${c.cyan('npx bf16ai login')} to sync it automatically.`);
     return;
   }
