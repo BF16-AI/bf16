@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 
 import { parseArgs } from '../bin/bf16.mjs';
 import {
@@ -613,5 +615,25 @@ test('client configs cap the output limit below the model maximum', () => {
     assert.equal(opencode[m.id].limit.output, expected);
     assert.equal(pi.find((x) => x.id === m.id).maxTokens, expected);
     assert.equal(zed.find((x) => x.name === m.id).max_output_tokens, expected);
+  }
+});
+
+test('referral shows the referral page and no fixed bonus, with and without a code', () => {
+  const home = makeTmpHome();
+  const bin = fileURLToPath(new URL('../bin/bf16.mjs', import.meta.url));
+  try {
+    for (const args of [['referral'], ['referral', 'ABC123']]) {
+      const res = spawnSync(process.execPath, [bin, ...args], {
+        encoding: 'utf8',
+        env: { ...process.env, HOME: home, USERPROFILE: home, BF16_API_KEY: '' },
+      });
+      assert.equal(res.status, 0, res.stderr);
+      assert.match(res.stdout, /https:\/\/bf16\.ai\/dashboard\/referrals/);
+      assert.match(res.stdout, /see your referral page for the conditions/);
+      assert.doesNotMatch(res.stdout, /\d+%/);
+      assert.equal(res.stdout.includes('--ref=ABC123'), args.length === 2);
+    }
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
   }
 });

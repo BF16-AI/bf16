@@ -82,7 +82,7 @@ npx bf16ai cost main --in=500000 --out=25000 --cache=0.8
 # Zero-logging local routing proxy (http://127.0.0.1:4160/v1) with bf16/smart alias
 npx bf16ai proxy --port=4160
 
-# Print your personal ?ref=<code> link and CLI invite command (5% permanent ongoing token credits; new-user perk in Console -> Referrals)
+# Print your personal ?ref=<code> link and CLI invite command (5% permanent ongoing token credits; friends can get a first top-up bonus, see your referral page for the conditions)
 npx bf16ai referral
 ```
 
