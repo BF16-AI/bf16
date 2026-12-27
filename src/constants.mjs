@@ -1,4 +1,4 @@
-export const CLI_VERSION = '1.2.5';
+export const CLI_VERSION = '1.2.6';
 
 // Output limit written into client configs. Models accept more (see
 // maxOutputTokens), but clients send this value with every request and the
@@ -67,9 +67,9 @@ export const FALLBACK_MODELS = [
     name: 'DeepSeek V4.1 Flash 1214 (Uncensored)',
     contextWindow: 1048576,
     maxOutputTokens: 131072,
-    inputPerMillion: 0.14,
-    cachedInputPerMillion: 0.045,
-    outputPerMillion: 0.55,
+    inputPerMillion: 0.0765,
+    cachedInputPerMillion: 0.030,
+    outputPerMillion: 0.342,
     supportsVision: true,
     supportsReasoning: true,
     supportsTools: true,
@@ -80,9 +80,9 @@ export const FALLBACK_MODELS = [
     name: 'DeepSeek V4.1 Flash 1214 Fast (Uncensored)',
     contextWindow: 1048576,
     maxOutputTokens: 131072,
-    inputPerMillion: 0.28,
-    cachedInputPerMillion: 0.055,
-    outputPerMillion: 1.12,
+    inputPerMillion: 0.108,
+    cachedInputPerMillion: 0.050,
+    outputPerMillion: 0.405,
     supportsVision: true,
     supportsReasoning: true,
     supportsTools: true,
