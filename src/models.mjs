@@ -12,6 +12,7 @@ import {
   c,
   formatContext,
   formatUsd,
+  formatTokenRate,
   printHeader,
   printInfo,
   renderTable,
@@ -72,17 +73,17 @@ export async function runModels({ flagKey = null, json = false } = {}) {
       c.cyan(m.id),
       formatContext(m.contextWindow),
       m.inputPerMillion != null
-        ? formatUsd(m.inputPerMillion, 3)
+        ? formatTokenRate(m.inputPerMillion)
         : m.id.startsWith('bf16/auto')
           ? c.dim('auto')
           : '-',
       m.cachedInputPerMillion != null
-        ? formatUsd(m.cachedInputPerMillion, 3)
+        ? formatTokenRate(m.cachedInputPerMillion)
         : m.id.startsWith('bf16/auto')
           ? c.dim('auto')
           : '-',
       m.outputPerMillion != null
-        ? formatUsd(m.outputPerMillion, 2)
+        ? formatTokenRate(m.outputPerMillion)
         : m.id.startsWith('bf16/auto')
           ? c.dim('auto')
           : '-',
@@ -167,7 +168,7 @@ export async function runCost({
         {
           workload: { inputTokens, outputTokens, cacheRatio },
           model: selected.id,
-          bf16Usd: Number(bf16Cost.totalUsd.toFixed(4)),
+          bf16Usd: Number(bf16Cost.totalUsd.toFixed(9)),
           comparisons: {
             claudeSonnetUsd: Number(sonnetCost.totalUsd.toFixed(4)),
             claudeOpusUsd: Number(opusCost.totalUsd.toFixed(4)),
@@ -191,10 +192,10 @@ export async function runCost({
   const rows = [
     [
       c.bold(c.cyan(selected.id)),
-      formatUsd(selected.inputPerMillion ?? 0, 3),
-      formatUsd(selected.cachedInputPerMillion ?? 0, 3),
-      formatUsd(selected.outputPerMillion ?? 0, 2),
-      c.bold(c.green(formatUsd(bf16Cost.totalUsd, 4))),
+      formatTokenRate(selected.inputPerMillion ?? 0),
+      formatTokenRate(selected.cachedInputPerMillion ?? 0),
+      formatTokenRate(selected.outputPerMillion ?? 0),
+      c.bold(c.green(formatUsd(bf16Cost.totalUsd, 6))),
       c.green('baseline'),
     ],
     [
@@ -230,5 +231,6 @@ export async function runCost({
       ['left', 'right', 'right', 'right', 'right', 'left']
     )
   );
+  printInfo('Estimates use the same uncached input, cache reads and output at list rates. Promotions, batch pricing and negotiated discounts are excluded.');
   console.log('');
 }

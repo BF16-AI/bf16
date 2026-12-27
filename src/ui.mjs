@@ -31,6 +31,12 @@ export function formatUsd(amount, digits = 2) {
   return `$${num.toFixed(digits)}`;
 }
 
+// Preserve the full rate, including a fourth decimal on uncached input.
+export function formatTokenRate(amount) {
+  const fraction = String(amount).split('.')[1] || '';
+  return formatUsd(amount, Math.max(2, Math.min(9, fraction.length)));
+}
+
 export function formatContext(tokens) {
   const n = Number(tokens);
   if (!Number.isFinite(n) || n <= 0) return '-';

@@ -16,7 +16,7 @@ import {
 import { ensureApiKey } from './auth.mjs';
 import {
   c,
-  formatUsd,
+  formatTokenRate,
   printHeader,
   printInfo,
   printWarn,
@@ -144,7 +144,7 @@ export async function runBench({
     r.ok ? `${r.outputTokens}` : '-',
     r.ok ? `${(r.totalMs / 1000).toFixed(2)}s` : c.dim(r.error?.slice(0, 32) || '-'),
     r.pricing?.inputPerMillion != null && r.pricing?.outputPerMillion != null
-      ? `${formatUsd(r.pricing.inputPerMillion, 2)} / ${formatUsd(r.pricing.outputPerMillion, 2)}`
+      ? `${formatTokenRate(r.pricing.inputPerMillion)} / ${formatTokenRate(r.pricing.outputPerMillion)}`
       : '-',
   ]);
 

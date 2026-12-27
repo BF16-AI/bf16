@@ -48,6 +48,7 @@ import {
   buildZedProviderSnippet,
 } from '../src/clients.mjs';
 import { diagnoseEnvIssues } from '../src/doctor.mjs';
+import { formatTokenRate } from '../src/ui.mjs';
 import { calculateCost } from '../src/models.mjs';
 import {
   buildCliAuthUrl,
@@ -635,5 +636,11 @@ test('referral shows the referral page and no fixed bonus, with and without a co
     }
   } finally {
     fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('published rates retain exact input and output precision', () => {
+  for (const rate of [0.0765, 0.03, 0.342, 0.108, 0.05, 0.405]) {
+    assert.equal(formatTokenRate(rate), `$${rate}`);
   }
 });
