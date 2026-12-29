@@ -5,7 +5,10 @@ import {
   CREDITS_URL,
   FALLBACK_MODELS,
   OPENAI_BASE_URL,
+  isModelId,
+  modelNameOr,
   normalizeManifestModels,
+  positiveIntOr,
 } from './constants.mjs';
 
 const USER_AGENT = `bf16-cli/${CLI_VERSION}`;
@@ -237,7 +240,9 @@ export async function fetchModels(
       };
     }
     const json = await res.json();
-    const rawItems = Array.isArray(json?.data) ? json.data : [];
+    const rawItems = (Array.isArray(json?.data) ? json.data : []).filter(
+      (item) => isModelId(item?.id)
+    );
     const fallbackById = new Map(FALLBACK_MODELS.map((m) => [m.id, m]));
 
     const normalized = rawItems.map((item) => {
@@ -258,17 +263,15 @@ export async function fetchModels(
 
       return {
         id: item.id,
-        name: item.name || fb?.name || item.id,
-        contextWindow:
-          item.context_length ||
-          item.context_window ||
-          fb?.contextWindow ||
-          1048576,
-        maxOutputTokens:
-          item.max_output_tokens ||
-          item.top_provider?.max_completion_tokens ||
-          fb?.maxOutputTokens ||
-          131072,
+        name: modelNameOr(item.name, fb?.name || item.id),
+        contextWindow: positiveIntOr(
+          item.context_length || item.context_window,
+          fb?.contextWindow || 1048576
+        ),
+        maxOutputTokens: positiveIntOr(
+          item.max_output_tokens || item.top_provider?.max_completion_tokens,
+          fb?.maxOutputTokens || 131072
+        ),
         inputPerMillion: parsePerMillion(
           pricing.prompt ?? item.input_price_per_million,
           fb?.inputPerMillion
