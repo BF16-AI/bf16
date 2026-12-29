@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import {
+  ANTHROPIC_CLIENTS,
   API_ORIGIN,
   CLIENT_OUTPUT_LIMIT,
   CREDITS_URL,
@@ -729,12 +730,13 @@ export function buildClientSetupPreview(
   }
 
   if (knownSlugs.includes(canonicalSlug)) {
+    const isAnthropic = ANTHROPIC_CLIENTS.includes(canonicalSlug);
     return {
       clientId: canonicalSlug,
       supported: true,
       configPath: null,
-      protocol: 'openai-completions',
-      baseUrl: OPENAI_BASE_URL,
+      protocol: isAnthropic ? 'anthropic' : 'openai-completions',
+      baseUrl: isAnthropic ? API_ORIGIN : OPENAI_BASE_URL,
       defaultModel: defaults.flagship,
       snippet: null,
       docsUrl: `${DOCS_CLIENTS_URL}/${canonicalSlug}`,
@@ -949,10 +951,11 @@ export function applySetupForClient({
     ? manifest.clients.slugs
     : [];
   if (knownSlugs.includes(id)) {
+    const baseUrl = ANTHROPIC_CLIENTS.includes(id) ? API_ORIGIN : OPENAI_BASE_URL;
     return {
       clientId: id,
       file: null,
-      runHint: `Base URL: ${OPENAI_BASE_URL} · Default model: ${defaults.flagship} · Guide: ${DOCS_CLIENTS_URL}/${id}`,
+      runHint: `Base URL: ${baseUrl} · Default model: ${defaults.flagship} · Guide: ${DOCS_CLIENTS_URL}/${id}`,
     };
   }
 

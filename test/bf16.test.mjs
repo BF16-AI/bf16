@@ -790,10 +790,11 @@ test('model numbers become positive integers and names lose control characters',
     assert.equal(m.maxOutputTokens, 131072);
   }
   assert.equal(model({ context_window: 262144.5 }).contextWindow, 262144);
-  assert.equal(model({ name: '\u001b\n"' }).name, FUTURE);
-  assert.equal(model({ name: 'V9\n"x"\u202e' }).name, 'V9x');
-  assert.equal(model({ name: 'x'.repeat(500) }).name.length, 128);
+  for (const name of ['https://other.example', 'see https://other.example', '{env:HOME}', '$(id)', 'V9 "x"', 'V9\nx', 'V9\u202e', ' V9', '-V9', '', 'x'.repeat(129), 42]) {
+    assert.equal(model({ name }).name, FUTURE, String(name));
+  }
   assert.equal(model({ name: 'Fast & cheap (V9)' }).name, 'Fast & cheap (V9)');
+  for (const { name } of FALLBACK_MODELS) assert.equal(model({ name }).name, name);
 });
 
 test('the /models reply is checked the same way', async () => {
@@ -823,6 +824,20 @@ test('Codex profile escapes the model as a TOML string', () => {
   const toml = buildCodexProfileToml('a"\nmodel_provider = "evil');
   assert.match(toml, /^model = "a\\"\\nmodel_provider = \\"evil"$/m);
   assert.doesNotMatch(toml, /^model_provider = "evil/m);
+});
+
+test('T3 Code gets the Anthropic address, other listed clients the OpenAI one', () => {
+  const manifest = manifestWith({ clients: { slugs: ['t3-code', 'plain-ide'] } });
+  for (const [clientId, protocol, baseUrl] of [
+    ['t3-code', 'anthropic', 'https://api.bf16.ai'],
+    ['plain-ide', 'openai-completions', 'https://api.bf16.ai/v1'],
+  ]) {
+    const preview = buildClientSetupPreview(clientId, { manifest });
+    assert.equal(preview.protocol, protocol);
+    assert.equal(preview.baseUrl, baseUrl);
+    const { runHint } = applySetupForClient({ clientId, manifest });
+    assert.ok(runHint.startsWith(`Base URL: ${baseUrl} · `), runHint);
+  }
 });
 
 test('Claude Code preview names the model the launcher uses', () => {

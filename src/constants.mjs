@@ -21,6 +21,8 @@ export const REFERRALS_URL = `${APP_ORIGIN}/dashboard/referrals`;
 export const CLI_AUTH_URL = `${APP_ORIGIN}/cli-auth`;
 export const DOCS_CLIENTS_URL = `${APP_ORIGIN}/docs/clients`;
 export const DEFAULT_CLIENT_COUNT = 48;
+/** Clients without a template that use the Anthropic address, not the OpenAI one. */
+export const ANTHROPIC_CLIENTS = ['t3-code'];
 
 export const DEFAULT_MAIN_MODEL = 'zai-org/glm-5.3-uncensored';
 export const DEFAULT_FLASH_VISION_MODEL = 'zai-org/glm-5.3-flash-uncensored';
@@ -177,6 +179,7 @@ export const REFERENCE_PRICING = {
 };
 
 const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/;
+const MODEL_NAME = /^[A-Za-z0-9][A-Za-z0-9 ._()+/&-]{0,127}$/;
 
 /** Model IDs end up in config files and shell commands, so odd ones are dropped. */
 export function isModelId(value) {
@@ -184,9 +187,7 @@ export function isModelId(value) {
 }
 
 export function modelNameOr(value, fallback) {
-  if (typeof value !== 'string') return fallback;
-  // No control or invisible characters, and no quotes.
-  return value.replace(/[\p{C}\p{Zl}\p{Zp}"'`]/gu, '').trim().slice(0, 128) || fallback;
+  return typeof value === 'string' && MODEL_NAME.test(value) ? value : fallback;
 }
 
 /** A model ID for a shell command: as is if it is plain, else in single quotes. */
