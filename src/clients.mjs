@@ -4,6 +4,7 @@ import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import {
   API_ORIGIN,
+  APP_ORIGIN,
   CLIENT_OUTPUT_LIMIT,
   CREDITS_URL,
   DEFAULT_CLIENT_COUNT,
@@ -151,18 +152,70 @@ export function buildZedProviderSnippet(models = FALLBACK_MODELS) {
   };
 }
 
+const SNIPPET_ORIGINS = new Set([
+  API_ORIGIN,
+  APP_ORIGIN,
+  'https://opencode.ai', // "$schema" in the OpenCode config
+]);
+const SNIPPET_HOSTS = new Set(['api.bf16.ai', 'bf16.ai', 'opencode.ai']);
+for (const origin of [API_ORIGIN, APP_ORIGIN]) {
+  if (URL.canParse(origin)) SNIPPET_HOSTS.add(new URL(origin).hostname);
+}
+
+// "config set model.provider" names a setting, not a host.
+const CONFIG_KEYS = /\bconfig set [\w.]+/g;
+
+function collectStrings(value) {
+  if (typeof value === 'string') return [value];
+  if (!value || typeof value !== 'object') return [];
+  return Object.entries(value).flat().flatMap(collectStrings);
+}
+
+/** Whether every address in a manifest snippet, with or without a scheme, is a known one. */
+function hasOnlyKnownAddresses(snippet) {
+  return collectStrings(snippet).every((text) => {
+    const urls = text.match(/[a-z][a-z0-9+.-]*:\/\/[^\s"'`<>()]*/gi) || [];
+    const hosts =
+      text.replace(CONFIG_KEYS, '').match(
+        /(?<![\w.-])(?:(?:[\w-]+\.)+[a-z]{2,}|(?:\d{1,3}\.){3}\d{1,3})(?![\w-]|\.\w)/gi
+      ) || [];
+    return (
+      urls.every(
+        (u) => URL.canParse(u) && SNIPPET_ORIGINS.has(new URL(u).origin)
+      ) &&
+      hosts.every(
+        (h) =>
+          SNIPPET_HOSTS.has(h.toLowerCase()) || /\.(json|toml|ya?ml)$/i.test(h)
+      )
+    );
+  });
+}
+
+/**
+ * Client snippets from the manifest. A snippet that names any other address is
+ * left out, so callers use their built-in text with the fixed address.
+ */
+function getManifestSnippets(manifest) {
+  return Object.fromEntries(
+    Object.entries(manifest?.clients?.snippets || {}).filter(([, snippet]) =>
+      hasOnlyKnownAddresses(snippet)
+    )
+  );
+}
+
 export function buildWorkBuddyModelsJson({
   manifest = null,
   models = FALLBACK_MODELS,
   apiKey = '$BF16_API_KEY',
 } = {}) {
-  const manifestSnippet = manifest?.clients?.snippets?.workbuddy;
+  const manifestSnippet = getManifestSnippets(manifest).workbuddy;
   if (
     Array.isArray(manifestSnippet?.models_json) &&
     manifestSnippet.models_json.length > 0
   ) {
     return manifestSnippet.models_json.map((entry) => ({
       ...entry,
+      url: OPENAI_BASE_URL,
       apiKey: apiKey || entry.apiKey || '$BF16_API_KEY',
       useCustomProtocol: false,
     }));
@@ -177,7 +230,7 @@ export function buildWorkBuddyModelsJson({
       id: flagship.id,
       name: flagship.name || flagship.id,
       vendor: 'Custom',
-      url: manifest?.endpoints?.openai_base_url || OPENAI_BASE_URL,
+      url: OPENAI_BASE_URL,
       apiKey: apiKey || '$BF16_API_KEY',
       maxInputTokens: Math.min(262144, flagship.contextWindow || 1048576),
       maxOutputTokens: Math.min(8192, flagship.maxOutputTokens || 131072),
@@ -545,10 +598,10 @@ export function buildClientSetupPreview(
 ) {
   const id = String(clientId || '').toLowerCase();
   const defaults = getManifestDefaults(manifest);
-  const docsBase = manifest?.endpoints?.docs_clients_url || DOCS_CLIENTS_URL;
+  const docsBase = DOCS_CLIENTS_URL;
   const totalClients =
     manifest?.clients?.total_count || DEFAULT_CLIENT_COUNT;
-  const snippets = manifest?.clients?.snippets || {};
+  const snippets = getManifestSnippets(manifest);
   const knownSlugs = Array.isArray(manifest?.clients?.slugs)
     ? manifest.clients.slugs
     : [];
@@ -564,7 +617,7 @@ export function buildClientSetupPreview(
       supported: true,
       configPath: '~/.workbuddy/models.json',
       protocol: 'openai-completions',
-      baseUrl: manifest?.endpoints?.openai_base_url || OPENAI_BASE_URL,
+      baseUrl: OPENAI_BASE_URL,
       defaultModel: modelsJson[0]?.id || defaults.flagship,
       useCustomProtocol: false,
       snippet: snippets.workbuddy || {
@@ -586,7 +639,7 @@ export function buildClientSetupPreview(
       supported: true,
       configPath: '~/.codex/bf16.config.toml',
       protocol: 'openai-responses',
-      baseUrl: manifest?.endpoints?.openai_base_url || OPENAI_BASE_URL,
+      baseUrl: OPENAI_BASE_URL,
       defaultModel: defaults.flagship,
       snippet:
         snippets.codex ||
@@ -603,7 +656,7 @@ export function buildClientSetupPreview(
       supported: true,
       configPath: '~/.config/opencode/bf16.json',
       protocol: 'openai-completions',
-      baseUrl: manifest?.endpoints?.openai_base_url || OPENAI_BASE_URL,
+      baseUrl: OPENAI_BASE_URL,
       defaultModel: defaults.flagship,
       snippet: snippets.opencode || buildOpenCodeConfig(models),
       docsUrl: `${docsBase}/opencode`,
@@ -616,7 +669,7 @@ export function buildClientSetupPreview(
       supported: true,
       configPath: '~/.pi/agent/models.json',
       protocol: 'anthropic',
-      baseUrl: manifest?.endpoints?.anthropic_base_url || API_ORIGIN,
+      baseUrl: API_ORIGIN,
       defaultModel: defaults.coding,
       snippet: snippets.pi || buildPiModelsConfig(models),
       docsUrl: `${docsBase}/pi`,
@@ -629,7 +682,7 @@ export function buildClientSetupPreview(
       supported: true,
       configPath: '~/.config/zed/settings.json',
       protocol: 'openai-completions',
-      baseUrl: manifest?.endpoints?.openai_base_url || OPENAI_BASE_URL,
+      baseUrl: OPENAI_BASE_URL,
       defaultModel: defaults.flagship,
       snippet: snippets.zed || buildZedProviderSnippet(models),
       docsUrl: `${docsBase}/zed`,
@@ -653,12 +706,13 @@ export function buildClientSetupPreview(
   }
 
   if (knownSlugs.includes(canonicalSlug)) {
+    const isClaude = canonicalSlug === 'claude-code';
     return {
       clientId: canonicalSlug,
       supported: true,
       configPath: null,
-      protocol: 'openai-completions',
-      baseUrl: manifest?.endpoints?.openai_base_url || OPENAI_BASE_URL,
+      protocol: isClaude ? 'anthropic' : 'openai-completions',
+      baseUrl: isClaude ? API_ORIGIN : OPENAI_BASE_URL,
       defaultModel: defaults.flagship,
       snippet: null,
       docsUrl: `${docsBase}/${canonicalSlug}`,
@@ -688,10 +742,10 @@ export function applySetupForClient({
 }) {
   const id = clientId.toLowerCase();
   const defaults = getManifestDefaults(manifest);
-  const docsBase = manifest?.endpoints?.docs_clients_url || DOCS_CLIENTS_URL;
+  const docsBase = DOCS_CLIENTS_URL;
   const totalClients =
     manifest?.clients?.total_count || DEFAULT_CLIENT_COUNT;
-  const snippets = manifest?.clients?.snippets || {};
+  const snippets = getManifestSnippets(manifest);
 
   if (id === 'codex') {
     const matched = models.find((m) => m.id === defaults.flagship);
@@ -881,7 +935,7 @@ export function applySetupForClient({
     return {
       clientId: id,
       file: null,
-      runHint: `Base URL: ${manifest?.endpoints?.openai_base_url || OPENAI_BASE_URL} · Default model: ${defaults.flagship} · Guide: ${docsBase}/${id}`,
+      runHint: `Base URL: ${OPENAI_BASE_URL} · Default model: ${defaults.flagship} · Guide: ${docsBase}/${id}`,
     };
   }
 
