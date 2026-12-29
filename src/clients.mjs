@@ -3,6 +3,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 import {
+  ANTHROPIC_CLIENTS,
   API_ORIGIN,
   CLIENT_OUTPUT_LIMIT,
   CREDITS_URL,
@@ -17,7 +18,9 @@ import {
   getManifestDefaults,
   mergeModelAliases,
   normalizeManifestModels,
+  positiveIntOr,
   resolveModelId,
+  shellArg,
 } from './constants.mjs';
 import { fetchCliManifest, fetchModels } from './api.mjs';
 import { ensureApiKey } from './auth.mjs';
@@ -47,14 +50,14 @@ export function buildCodexProfileToml(
 ) {
   const compactLimit = Math.min(900000, Math.floor(contextWindow * 0.86));
   return `# Managed by bf16 CLI — undo anytime with: npx bf16ai undo
-model = "${model}"
+model = ${JSON.stringify(model)}
 model_provider = "bf16"
 model_context_window = ${contextWindow}
 model_auto_compact_token_limit = ${compactLimit}
 
 [model_providers.bf16]
 name = "bf16.ai"
-base_url = "${baseUrl}"
+base_url = ${JSON.stringify(baseUrl)}
 wire_api = "responses"
 env_key = "BF16_API_KEY"
 `;
@@ -156,17 +159,6 @@ export function buildWorkBuddyModelsJson({
   models = FALLBACK_MODELS,
   apiKey = '$BF16_API_KEY',
 } = {}) {
-  const manifestSnippet = manifest?.clients?.snippets?.workbuddy;
-  if (
-    Array.isArray(manifestSnippet?.models_json) &&
-    manifestSnippet.models_json.length > 0
-  ) {
-    return manifestSnippet.models_json.map((entry) => ({
-      ...entry,
-      apiKey: apiKey || entry.apiKey || '$BF16_API_KEY',
-      useCustomProtocol: false,
-    }));
-  }
   const defaults = getManifestDefaults(manifest);
   const flagship =
     models.find((m) => m.id === defaults.flagship) ||
@@ -177,7 +169,7 @@ export function buildWorkBuddyModelsJson({
       id: flagship.id,
       name: flagship.name || flagship.id,
       vendor: 'Custom',
-      url: manifest?.endpoints?.openai_base_url || OPENAI_BASE_URL,
+      url: OPENAI_BASE_URL,
       apiKey: apiKey || '$BF16_API_KEY',
       maxInputTokens: Math.min(262144, flagship.contextWindow || 1048576),
       maxOutputTokens: Math.min(8192, flagship.maxOutputTokens || 131072),
@@ -191,6 +183,177 @@ export function buildWorkBuddyModelsJson({
       useCustomProtocol: false,
     },
   ];
+}
+
+/**
+ * What `setup` shows for each client. Only model IDs, names, and numbers come from
+ * the manifest; addresses and commands are fixed here. Clients without an entry get
+ * the address, the default model, and the guide link.
+ */
+export function buildClientSnippets({
+  manifest = null,
+  models = FALLBACK_MODELS,
+} = {}) {
+  const { flagship, fast, coding, reasoning, budget } =
+    getManifestDefaults(manifest);
+  const concrete = models.filter(
+    (m) => !m.isRouter && !String(m.id).startsWith('bf16/auto')
+  );
+  const spec = (id) => concrete.find((m) => m.id === id) || {};
+  const contextWindow = (id) => spec(id).contextWindow || 1048576;
+  const claudeId = (id) => (contextWindow(id) >= 1_000_000 ? `${id}[1m]` : id);
+  const compactLimit = Math.min(
+    900000,
+    Math.floor(contextWindow(flagship) * 0.86)
+  );
+  const openai = { protocol: 'openai-completions', base_url: OPENAI_BASE_URL };
+  const anthropic = { protocol: 'anthropic', base_url: API_ORIGIN };
+
+  return {
+    'claude-code': {
+      ...anthropic,
+      default_model: coding,
+      subagent_model: fast,
+      opus_model: reasoning,
+      env: {
+        ANTHROPIC_BASE_URL: API_ORIGIN,
+        ANTHROPIC_AUTH_TOKEN: '$BF16_API_KEY',
+        ANTHROPIC_MODEL: coding,
+        ANTHROPIC_DEFAULT_OPUS_MODEL: reasoning,
+        ANTHROPIC_DEFAULT_SONNET_MODEL: coding,
+        ANTHROPIC_DEFAULT_HAIKU_MODEL: claudeId(fast),
+        CLAUDE_CODE_SUBAGENT_MODEL: claudeId(fast),
+        ENABLE_TOOL_SEARCH: 'false',
+      },
+      command: `(unset ANTHROPIC_API_KEY && ANTHROPIC_BASE_URL="${API_ORIGIN}" ANTHROPIC_AUTH_TOKEN="$BF16_API_KEY" ANTHROPIC_DEFAULT_HAIKU_MODEL=${shellArg(claudeId(fast), "'")} CLAUDE_CODE_SUBAGENT_MODEL=${shellArg(claudeId(fast), "'")} ENABLE_TOOL_SEARCH=false claude --model ${shellArg(claudeId(coding), "'")})`,
+    },
+    codex: {
+      protocol: 'openai-responses',
+      base_url: OPENAI_BASE_URL,
+      wire_api: 'responses',
+      env_key: 'BF16_API_KEY',
+      config_path: '~/.codex/bf16.config.toml',
+      default_model: flagship,
+      model_context_window: contextWindow(flagship),
+      model_auto_compact_token_limit: compactLimit,
+      config_toml: `# ~/.codex/bf16.config.toml  (Codex 0.134+ profile file)
+model = ${JSON.stringify(flagship)}
+model_provider = "bf16"
+model_context_window = ${contextWindow(flagship)}
+model_auto_compact_token_limit = ${compactLimit}
+
+[model_providers.bf16]
+name = "bf16.ai"
+base_url = ${JSON.stringify(OPENAI_BASE_URL)}
+wire_api = "responses"
+env_key = "BF16_API_KEY"`,
+      command: 'codex --profile bf16',
+    },
+    opencode: {
+      ...openai,
+      config_path: '~/.config/opencode/bf16.json',
+      default_model: flagship,
+      small_model: `bf16/${fast}`,
+      config_json: {
+        $schema: 'https://opencode.ai/config.json',
+        small_model: `bf16/${fast}`,
+        provider: buildOpenCodeConfig(concrete).provider,
+      },
+    },
+    zed: {
+      ...openai,
+      config_path: '~/.config/zed/settings.json',
+      default_model: flagship,
+      settings_json: {
+        language_models: {
+          openai_compatible: { bf16: buildZedProviderSnippet(concrete) },
+        },
+      },
+    },
+    workbuddy: {
+      ...openai,
+      config_path_macos: '~/.workbuddy/models.json',
+      use_custom_protocol: false,
+      default_model: flagship,
+      models_json: buildWorkBuddyModelsJson({ manifest, models }),
+    },
+    'deepseek-harness': {
+      ...openai,
+      anthropic_base_url: API_ORIGIN,
+      start_command: 'npx @deepseek-ai/dsh web',
+      provider_id: 'bf16',
+      default_model: flagship,
+      context_window: contextWindow(flagship),
+      max_output_tokens: clientOutputLimit(spec(flagship)),
+      notes:
+        'Settings -> Models -> Add model provider -> Custom model API. Use a provider ID that DSH does not already know; a built-in ID shows its bundled model list. DSH Desktop has the same page.',
+    },
+    cursor: {
+      ...openai,
+      default_model: coding,
+      recommended_models: [...new Set([coding, flagship, reasoning, budget])],
+      override_openai_base_url: OPENAI_BASE_URL,
+      notes:
+        'Add bf16 model IDs under Cursor Settings -> Models, uncheck stock OpenAI entries before clicking Verify, and enable Override OpenAI Base URL.',
+    },
+    cline: {
+      ...openai,
+      api_provider: 'OpenAI Compatible',
+      default_model: flagship,
+      plan_model: coding,
+      act_model: flagship,
+      context_window: contextWindow(flagship),
+      max_output_tokens: clientOutputLimit(spec(flagship)),
+      supports_images: Boolean(spec(flagship).supportsVision),
+    },
+    openclaw: {
+      ...openai,
+      provider_id: 'bf16',
+      default_model: flagship,
+      command: `openclaw onboard --non-interactive --accept-risk --auth-choice custom-api-key --custom-provider-id bf16 --custom-compatibility openai --custom-base-url ${OPENAI_BASE_URL} --custom-api-key "$BF16_API_KEY" --custom-model-id ${shellArg(flagship)} --skip-health`,
+    },
+    pi: {
+      protocol: 'anthropic',
+      api: 'anthropic-messages',
+      base_url: API_ORIGIN,
+      config_path: '~/.pi/agent/models.json',
+      default_model: coding,
+      config_json: {
+        providers: {
+          bf16: {
+            name: 'bf16.ai',
+            ...buildPiModelsConfig(concrete).providers.bf16,
+          },
+        },
+      },
+    },
+    goose: {
+      ...openai,
+      openai_host: API_ORIGIN,
+      default_model: flagship,
+      env: {
+        GOOSE_PROVIDER: 'openai',
+        OPENAI_HOST: API_ORIGIN,
+        OPENAI_API_KEY: '$BF16_API_KEY',
+        GOOSE_MODEL: flagship,
+      },
+      command: `GOOSE_PROVIDER=openai OPENAI_HOST="${API_ORIGIN}" OPENAI_API_KEY="$BF16_API_KEY" GOOSE_MODEL=${shellArg(flagship, '"')} goose session`,
+    },
+    hermes: {
+      ...openai,
+      plugin: 'bf16-provider',
+      default_model: coding,
+      command: `hermes plugins install bf16-provider --enable && hermes config set model.provider bf16 && hermes config set model.default ${shellArg(coding)}`,
+    },
+    'cherry-studio': {
+      ...openai,
+      api_host: API_ORIGIN,
+      provider_type: 'OpenAI',
+      default_model: flagship,
+      recommended_models: [...new Set([flagship, coding, reasoning, budget])],
+      auto_discover_models_url: `${OPENAI_BASE_URL}/models`,
+    },
+  };
 }
 
 export function buildClaudeLaunchSpec({
@@ -535,108 +698,22 @@ function readJsonOrEmpty(filePath) {
   return JSON.parse(raw);
 }
 
-/**
- * Returns a non-destructive setup preview for any supported client slug
- * (built-in builders + any dynamic snippet served by `/v1/cli-manifest.json`).
- */
+/** Returns a non-destructive setup preview for any supported client slug. */
 export function buildClientSetupPreview(
   clientId,
-  { manifest = null, models = FALLBACK_MODELS, apiKey = null } = {}
+  { manifest = null, models = FALLBACK_MODELS } = {}
 ) {
   const id = String(clientId || '').toLowerCase();
   const defaults = getManifestDefaults(manifest);
-  const docsBase = manifest?.endpoints?.docs_clients_url || DOCS_CLIENTS_URL;
-  const totalClients =
-    manifest?.clients?.total_count || DEFAULT_CLIENT_COUNT;
-  const snippets = manifest?.clients?.snippets || {};
+  const totalClients = positiveIntOr(
+    manifest?.clients?.total_count,
+    DEFAULT_CLIENT_COUNT
+  );
+  const snippets = buildClientSnippets({ manifest, models });
   const knownSlugs = Array.isArray(manifest?.clients?.slugs)
     ? manifest.clients.slugs
     : [];
 
-  if (id === 'workbuddy') {
-    const modelsJson = buildWorkBuddyModelsJson({
-      manifest,
-      models,
-      apiKey: apiKey || '$BF16_API_KEY',
-    });
-    return {
-      clientId: 'workbuddy',
-      supported: true,
-      configPath: '~/.workbuddy/models.json',
-      protocol: 'openai-completions',
-      baseUrl: manifest?.endpoints?.openai_base_url || OPENAI_BASE_URL,
-      defaultModel: modelsJson[0]?.id || defaults.flagship,
-      useCustomProtocol: false,
-      snippet: snippets.workbuddy || {
-        protocol: 'openai-completions',
-        base_url: OPENAI_BASE_URL,
-        config_path_macos: '~/.workbuddy/models.json',
-        use_custom_protocol: false,
-        default_model: modelsJson[0]?.id || defaults.flagship,
-        models_json: modelsJson,
-      },
-      docsUrl: `${docsBase}/workbuddy`,
-    };
-  }
-
-  if (id === 'codex') {
-    const matched = models.find((m) => m.id === defaults.flagship);
-    return {
-      clientId: 'codex',
-      supported: true,
-      configPath: '~/.codex/bf16.config.toml',
-      protocol: 'openai-responses',
-      baseUrl: manifest?.endpoints?.openai_base_url || OPENAI_BASE_URL,
-      defaultModel: defaults.flagship,
-      snippet:
-        snippets.codex ||
-        buildCodexProfileToml(defaults.flagship, {
-          contextWindow: matched?.contextWindow || 1048576,
-        }),
-      docsUrl: `${docsBase}/codex`,
-    };
-  }
-
-  if (id === 'opencode') {
-    return {
-      clientId: 'opencode',
-      supported: true,
-      configPath: '~/.config/opencode/bf16.json',
-      protocol: 'openai-completions',
-      baseUrl: manifest?.endpoints?.openai_base_url || OPENAI_BASE_URL,
-      defaultModel: defaults.flagship,
-      snippet: snippets.opencode || buildOpenCodeConfig(models),
-      docsUrl: `${docsBase}/opencode`,
-    };
-  }
-
-  if (id === 'pi') {
-    return {
-      clientId: 'pi',
-      supported: true,
-      configPath: '~/.pi/agent/models.json',
-      protocol: 'anthropic',
-      baseUrl: manifest?.endpoints?.anthropic_base_url || API_ORIGIN,
-      defaultModel: defaults.coding,
-      snippet: snippets.pi || buildPiModelsConfig(models),
-      docsUrl: `${docsBase}/pi`,
-    };
-  }
-
-  if (id === 'zed') {
-    return {
-      clientId: 'zed',
-      supported: true,
-      configPath: '~/.config/zed/settings.json',
-      protocol: 'openai-completions',
-      baseUrl: manifest?.endpoints?.openai_base_url || OPENAI_BASE_URL,
-      defaultModel: defaults.flagship,
-      snippet: snippets.zed || buildZedProviderSnippet(models),
-      docsUrl: `${docsBase}/zed`,
-    };
-  }
-
-  // Dynamically support ANY client snippet served by `/v1/cli-manifest.json`
   const canonicalSlug = id === 'claude' ? 'claude-code' : id;
   if (snippets[canonicalSlug]) {
     const sn = snippets[canonicalSlug];
@@ -644,39 +721,39 @@ export function buildClientSetupPreview(
       clientId: canonicalSlug,
       supported: true,
       configPath: sn.config_path_macos || sn.config_path || null,
-      protocol: sn.protocol || 'openai-completions',
-      baseUrl: sn.base_url || OPENAI_BASE_URL,
-      defaultModel: sn.default_model || defaults.flagship,
+      protocol: sn.protocol,
+      baseUrl: sn.base_url,
+      defaultModel: sn.default_model,
       snippet: sn,
-      docsUrl: `${docsBase}/${canonicalSlug}`,
+      docsUrl: `${DOCS_CLIENTS_URL}/${canonicalSlug}`,
     };
   }
 
   if (knownSlugs.includes(canonicalSlug)) {
+    const isAnthropic = ANTHROPIC_CLIENTS.includes(canonicalSlug);
     return {
       clientId: canonicalSlug,
       supported: true,
       configPath: null,
-      protocol: 'openai-completions',
-      baseUrl: manifest?.endpoints?.openai_base_url || OPENAI_BASE_URL,
+      protocol: isAnthropic ? 'anthropic' : 'openai-completions',
+      baseUrl: isAnthropic ? API_ORIGIN : OPENAI_BASE_URL,
       defaultModel: defaults.flagship,
       snippet: null,
-      docsUrl: `${docsBase}/${canonicalSlug}`,
+      docsUrl: `${DOCS_CLIENTS_URL}/${canonicalSlug}`,
     };
   }
 
   return {
     clientId: id,
     supported: false,
-    docsUrl: docsBase,
-    reason: `See full illustrated guides for ${totalClients} clients at ${docsBase}`,
+    docsUrl: DOCS_CLIENTS_URL,
+    reason: `See full illustrated guides for ${totalClients} clients at ${DOCS_CLIENTS_URL}`,
   };
 }
 
 /**
- * Safely writes isolated or merged client configs with automatic backup.
- * Supports built-in writers (codex, opencode, pi, zed, workbuddy) plus ANY
- * dynamic client snippet returned by `/v1/cli-manifest.json`.
+ * Safely writes isolated or merged client configs with automatic backup
+ * (codex, opencode, pi, zed, workbuddy). Other clients get a hint to run or copy.
  */
 export function applySetupForClient({
   clientId,
@@ -688,10 +765,11 @@ export function applySetupForClient({
 }) {
   const id = clientId.toLowerCase();
   const defaults = getManifestDefaults(manifest);
-  const docsBase = manifest?.endpoints?.docs_clients_url || DOCS_CLIENTS_URL;
-  const totalClients =
-    manifest?.clients?.total_count || DEFAULT_CLIENT_COUNT;
-  const snippets = manifest?.clients?.snippets || {};
+  const totalClients = positiveIntOr(
+    manifest?.clients?.total_count,
+    DEFAULT_CLIENT_COUNT
+  );
+  const snippets = buildClientSnippets({ manifest, models });
 
   if (id === 'codex') {
     const matched = models.find((m) => m.id === defaults.flagship);
@@ -750,7 +828,7 @@ export function applySetupForClient({
     return {
       clientId: 'pi',
       file: target,
-      runHint: `pi --provider bf16 --model ${defaults.coding}`,
+      runHint: `pi --provider bf16 --model ${shellArg(defaults.coding)}`,
     };
   }
 
@@ -766,7 +844,7 @@ export function applySetupForClient({
         clientId: 'zed',
         file: target,
         skipped: true,
-        reason: `settings.json has comments/JSONC — configure bf16 via Zed UI or ${docsBase}/zed`,
+        reason: `settings.json has comments/JSONC — configure bf16 via Zed UI or ${DOCS_CLIENTS_URL}/zed`,
       };
     }
     const merged = {
@@ -844,9 +922,7 @@ export function applySetupForClient({
     return {
       clientId: 'openclaw',
       file: null,
-      runHint:
-        snippets.openclaw?.command ||
-        `clawhub install bf16-ai  (see ${docsBase}/openclaw)`,
+      runHint: snippets.openclaw.command,
     };
   }
 
@@ -854,18 +930,15 @@ export function applySetupForClient({
     return {
       clientId: 'hermes',
       file: null,
-      runHint:
-        snippets.hermes?.command ||
-        `OPENAI_BASE_URL=${OPENAI_BASE_URL} OPENAI_API_KEY="$BF16_API_KEY" hermes`,
+      runHint: snippets.hermes.command,
     };
   }
 
-  // Dynamic fallback for ANY client snippet published by `/v1/cli-manifest.json`
   if (snippets[id]) {
     const sn = snippets[id];
     const hint =
       sn.command ||
-      `Base URL: ${sn.base_url || OPENAI_BASE_URL} · Default model: ${sn.default_model || defaults.flagship} · Guide: ${docsBase}/${id}`;
+      `Base URL: ${sn.base_url} · Default model: ${sn.default_model} · Guide: ${DOCS_CLIENTS_URL}/${id}`;
     return {
       clientId: id,
       file: null,
@@ -878,10 +951,11 @@ export function applySetupForClient({
     ? manifest.clients.slugs
     : [];
   if (knownSlugs.includes(id)) {
+    const baseUrl = ANTHROPIC_CLIENTS.includes(id) ? API_ORIGIN : OPENAI_BASE_URL;
     return {
       clientId: id,
       file: null,
-      runHint: `Base URL: ${manifest?.endpoints?.openai_base_url || OPENAI_BASE_URL} · Default model: ${defaults.flagship} · Guide: ${docsBase}/${id}`,
+      runHint: `Base URL: ${baseUrl} · Default model: ${defaults.flagship} · Guide: ${DOCS_CLIENTS_URL}/${id}`,
     };
   }
 
@@ -889,7 +963,7 @@ export function applySetupForClient({
     clientId: id,
     file: null,
     skipped: true,
-    reason: `See full illustrated guides for ${totalClients} clients at ${docsBase}`,
+    reason: `See full illustrated guides for ${totalClients} clients at ${DOCS_CLIENTS_URL}`,
   };
 }
 
@@ -934,7 +1008,6 @@ export async function runSetup({
       const preview = buildClientSetupPreview(id, {
         manifest,
         models: modelsRes.models,
-        apiKey,
       });
       if (!preview.supported) {
         printWarn(`${c.bold(id)}: ${preview.reason}`);

@@ -1,4 +1,4 @@
-export const CLI_VERSION = '1.2.6';
+export const CLI_VERSION = '1.2.7';
 
 // Output limit written into client configs. Models accept more (see
 // maxOutputTokens), but clients send this value with every request and the
@@ -21,6 +21,8 @@ export const REFERRALS_URL = `${APP_ORIGIN}/dashboard/referrals`;
 export const CLI_AUTH_URL = `${APP_ORIGIN}/cli-auth`;
 export const DOCS_CLIENTS_URL = `${APP_ORIGIN}/docs/clients`;
 export const DEFAULT_CLIENT_COUNT = 48;
+/** Clients without a template that use the Anthropic address, not the OpenAI one. */
+export const ANTHROPIC_CLIENTS = ['t3-code'];
 
 export const DEFAULT_MAIN_MODEL = 'zai-org/glm-5.3-uncensored';
 export const DEFAULT_FLASH_VISION_MODEL = 'zai-org/glm-5.3-flash-uncensored';
@@ -176,15 +178,40 @@ export const REFERENCE_PRICING = {
   },
 };
 
+const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$/;
+const MODEL_NAME = /^[A-Za-z0-9][A-Za-z0-9 ._()+/&-]{0,127}$/;
+
+/** Model IDs end up in config files and shell commands, so odd ones are dropped. */
+export function isModelId(value) {
+  return typeof value === 'string' && MODEL_ID.test(value);
+}
+
+export function modelNameOr(value, fallback) {
+  return typeof value === 'string' && MODEL_NAME.test(value) ? value : fallback;
+}
+
+/** A model ID for a shell command: as is if it is plain, else in single quotes. */
+export function shellArg(value, quote = '') {
+  return MODEL_ID.test(value)
+    ? `${quote}${value}${quote}`
+    : `'${value.replace(/'/g, `'\\''`)}'`;
+}
+
+export function positiveIntOr(value, fallback) {
+  const n = Math.floor(Number(value));
+  return Number.isSafeInteger(n) && n > 0 ? n : fallback;
+}
+
 export function getManifestDefaults(manifest = null) {
   const d = manifest?.defaults || {};
+  const pick = (id, fallback) => (isModelId(id) ? id : fallback);
   return {
-    flagship: d.flagship || DEFAULT_FAST_MODEL,
-    fast: d.fast || DEFAULT_FAST_MODEL,
-    coding: d.coding || DEFAULT_MAIN_MODEL,
-    reasoning: d.reasoning || DEFAULT_PRO_MODEL,
-    budget: d.budget || DEFAULT_QWEN_MODEL,
-    router: d.router || 'bf16/auto',
+    flagship: pick(d.flagship, DEFAULT_FAST_MODEL),
+    fast: pick(d.fast, DEFAULT_FAST_MODEL),
+    coding: pick(d.coding, DEFAULT_MAIN_MODEL),
+    reasoning: pick(d.reasoning, DEFAULT_PRO_MODEL),
+    budget: pick(d.budget, DEFAULT_QWEN_MODEL),
+    router: pick(d.router, 'bf16/auto'),
   };
 }
 
@@ -197,9 +224,7 @@ export function mergeModelAliases(manifest = null) {
   merged.budget = defaults.budget;
   if (manifest?.aliases && typeof manifest.aliases === 'object') {
     for (const [k, v] of Object.entries(manifest.aliases)) {
-      if (typeof k === 'string' && typeof v === 'string' && v.trim()) {
-        merged[k.toLowerCase()] = v.trim();
-      }
+      if (isModelId(k) && isModelId(v)) merged[k.toLowerCase()] = v;
     }
   }
   return merged;
@@ -208,18 +233,18 @@ export function mergeModelAliases(manifest = null) {
 export function normalizeManifestModels(manifest) {
   if (!manifest || !Array.isArray(manifest.models)) return [];
   return manifest.models
-    .filter((m) => m && typeof m.id === 'string' && m.id.trim().length > 0)
+    .filter((m) => isModelId(m?.id))
     .map((m) => {
       const pricing = m.pricing_per_million || null;
       const caps = m.capabilities || {};
       return {
         id: m.id,
-        name: m.name || m.id,
-        family: m.family || m.id.split('/')[0] || 'bf16',
+        name: modelNameOr(m.name, m.id),
+        family: isModelId(m.family) ? m.family : m.id.split('/')[0],
         isRouter: Boolean(m.is_router),
         sortOrder: typeof m.sort_order === 'number' ? m.sort_order : 100,
-        contextWindow: m.context_window || 1048576,
-        maxOutputTokens: m.max_output_tokens || 131072,
+        contextWindow: positiveIntOr(m.context_window, 1048576),
+        maxOutputTokens: positiveIntOr(m.max_output_tokens, 131072),
         inputPerMillion:
           typeof pricing?.input === 'number' ? pricing.input : null,
         cachedInputPerMillion:
@@ -231,7 +256,7 @@ export function normalizeManifestModels(manifest) {
         supportsVision: Boolean(caps.vision),
         supportsReasoning: Boolean(caps.reasoning ?? true),
         supportsTools: Boolean(caps.tool_calling ?? true),
-        aliases: Array.isArray(m.aliases) ? m.aliases : [],
+        aliases: Array.isArray(m.aliases) ? m.aliases.filter(isModelId) : [],
       };
     });
 }
